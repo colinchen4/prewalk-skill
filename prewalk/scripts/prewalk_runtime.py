@@ -1587,8 +1587,6 @@ def _devin_usage(
             value = tokens(metric.get("value")) if metric.get("type") == "cumulativeMetric" else None
             if value is not None:
                 usage[key] = value
-        if usage.get("cached_input_tokens", 0) > usage.get("input_tokens", 0):
-            usage.pop("cached_input_tokens", None)
         turn_call_count: int | None = usage_calls if usage_calls > 0 else None
         if turn_call_count is None:
             msg_metric = dims.get("agent_messages", {})
@@ -1596,7 +1594,7 @@ def _devin_usage(
                 turn_call_count = tokens(msg_metric.get("value"))
         if {"input_tokens", "output_tokens"}.issubset(usage):
             cached = usage.get("cached_input_tokens", 0)
-            usage["inputOther"] = usage["input_tokens"] - cached
+            usage["inputOther"] = usage["input_tokens"]
             usage["inputCacheRead"] = cached
             usage["inputCacheCreation"] = 0
             usage["output"] = usage["output_tokens"]
@@ -1624,8 +1622,8 @@ def _devin_usage(
                           "inputOther", "inputCacheRead", "inputCacheCreation", "output")
               if all(key in (turn["totals"] or {}) for turn in turns)}
     if "input_tokens" in totals:
-        totals["input_total"] = totals["input_tokens"]
-    ratio = _ratio(totals.get("cached_input_tokens"), totals.get("input_tokens"))
+        totals["input_total"] = totals["input_tokens"] + totals.get("cached_input_tokens", 0)
+    ratio = _ratio(totals.get("cached_input_tokens"), totals.get("input_total"))
     if ratio is not None:
         totals["cache_read_ratio"] = ratio
     total_calls = (sum(turn["call_count"] for turn in turns)

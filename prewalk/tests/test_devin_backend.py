@@ -221,6 +221,45 @@ class DevinSubSpecTests(unittest.TestCase):
         self.assertEqual(env, {"PATH": "/bin", "KEEP": "1"})
 
 
+class DevinUsageAccountingTests(unittest.TestCase):
+    def test_warm_turn_cached_exceeds_uncached_input(self):
+        events = [
+            {"direction": "navigator", "message": {"jsonrpc": "2.0", "id": 1,
+                                                   "method": "session/new", "params": {}}},
+            {"direction": "agent", "message": {"jsonrpc": "2.0", "id": 1,
+                                               "result": {"sessionId": "s1"}}},
+            {"direction": "navigator", "message": {"jsonrpc": "2.0", "id": 2,
+                                                   "method": "session/prompt",
+                                                   "params": {"sessionId": "s1"}}},
+            {"direction": "agent", "message": {"jsonrpc": "2.0",
+                                               "method": "_cognition.ai/turn_stats",
+                                               "params": {
+                "sessionId": "s1", "turnClientMessageId": "t1",
+                "responseDimensions": [
+                    {"uid": "agent_messages", "kind": {"type": "cumulativeMetric", "value": 1.0}},
+                    {"uid": "input_tokens", "kind": {"type": "cumulativeMetric", "value": 435.0}},
+                    {"uid": "output_tokens", "kind": {"type": "cumulativeMetric", "value": 60.0}},
+                    {"uid": "cached_input_tokens",
+                     "kind": {"type": "cumulativeMetric", "value": 51264.0}},
+                ]}}},
+            {"direction": "agent", "message": {"jsonrpc": "2.0", "id": 2, "result": {
+                "stopReason": "end_turn",
+                "_meta": {"cognition.ai/userMessageId": "t1"}}}},
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "events.jsonl"
+            path.write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
+            usage = prewalk_runtime._devin_acp_usage("s1", path, 1)
+        turn = usage["turns"][0]["totals"]
+        self.assertEqual(turn["inputOther"], 435)
+        self.assertEqual(turn["inputCacheRead"], 51264)
+        totals = usage["totals"]
+        self.assertEqual(totals["input_tokens"], 435)
+        self.assertEqual(totals["cached_input_tokens"], 51264)
+        self.assertEqual(totals["input_total"], 51699)
+        self.assertAlmostEqual(totals["cache_read_ratio"], 0.9916, places=3)
+
+
 class DevinCliDiscoveryTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -390,7 +429,8 @@ class DevinPersistentAcpTests(unittest.TestCase):
         self.assertEqual(usage["call_count"], 4)  # 2 per turn, subagent duplicates skipped
         self.assertEqual(usage["totals"]["input_tokens"], 4400)
         self.assertEqual(usage["totals"]["cached_input_tokens"], 2000)
-        self.assertEqual(usage["totals"]["inputOther"], 2400)
+        self.assertEqual(usage["totals"]["inputOther"], 4400)
+        self.assertEqual(usage["totals"]["input_total"], 6400)
         self.assertEqual(usage["totals"]["inputCacheRead"], 2000)
         self.assertEqual(usage["totals"]["output"], 200)
         self.assertEqual([c["model"] for c in usage["calls"]],
