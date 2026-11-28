@@ -55,6 +55,10 @@ def detect_navigator_host(explicit: str | None = None) -> tuple[str | None, str]
         return "claude-code", "auto (CLAUDECODE)"
     if any(k.startswith("CODEX_") and k not in ("CODEX_API_KEY", "CODEX_HOME") for k in os.environ):
         return "codex", "auto (CODEX_* env)"
+    if (os.environ.get("ANTIGRAVITY_APP_DATA_DIR")
+            or any(k.startswith("ANTIGRAVITY_") for k in os.environ)
+            or "antigravity" in os.environ.get("AI_AGENT", "").lower()):
+        return "antigravity", "auto (ANTIGRAVITY env)"
     if (os.environ.get("AI_AGENT", "").lower().startswith("devin")
             or os.environ.get("DEVIN_FD_PATH")
             or os.environ.get("DEVIN_SESSION_ID")):

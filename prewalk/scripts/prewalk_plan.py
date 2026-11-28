@@ -6,7 +6,9 @@ from __future__ import annotations
 import argparse
 import datetime as _dt
 import json
+import os
 import re
+import shlex
 import sys
 from pathlib import Path
 from typing import Any
@@ -17,6 +19,22 @@ import prewalk_runtime
 MODES = ("brief_only", "sample_guided", "navigator_only")
 MAX_CONTEXT_CHARS = 1500
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,40}$")
+
+
+def _normalize_acp_command(value: Any) -> list[str] | None:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        parts = shlex.split(value, posix=(os.name != "nt"))
+    elif isinstance(value, list):
+        if not all(isinstance(v, str) and v.strip() for v in value):
+            raise ValueError("acp_command must be a non-empty list of strings")
+        parts = [v for v in value if v]
+    else:
+        raise ValueError("acp_command must be a string or list of strings")
+    if not parts:
+        raise ValueError("acp_command must not be empty")
+    return parts
 
 
 def validate_plan(raw: Any) -> dict[str, Any]:
@@ -49,15 +67,20 @@ def validate_plan(raw: Any) -> dict[str, Any]:
     savings = raw.get("savings")
     if savings is not None and not isinstance(savings, bool):
         raise ValueError("savings must be a boolean when set")
-    return {**raw, "explore": raw.get("explore", False), "savings": savings,
-            "builder_required": raw["mode"] != "navigator_only"}
+    acp_command = _normalize_acp_command(raw.get("acp_command"))
+    result = {**raw, "explore": raw.get("explore", False), "savings": savings,
+              "builder_required": raw["mode"] != "navigator_only"}
+    if acp_command is not None:
+        result["acp_command"] = acp_command
+    return result
 
 
 def create_plan(handoff_id: str, mode: str, goal: str, success: list[str], scope: list[str],
                 context: str = "", cwd: str | None = None,
                 validation: list[str] | None = None,
                 model: str | None = None, effort: str | None = None,
-                explore: bool = False, savings: bool | None = None) -> dict[str, Any]:
+                explore: bool = False, savings: bool | None = None,
+                acp_command: list[str] | str | None = None) -> dict[str, Any]:
     plan: dict[str, Any] = {"schema_version": 1, "status": "planned", "handoff_id": handoff_id,
                             "mode": mode, "goal": goal, "success": success,
                             "scope": scope, "context": context, "cwd": cwd or str(Path.cwd()),
@@ -65,6 +88,8 @@ def create_plan(handoff_id: str, mode: str, goal: str, success: list[str], scope
                             "explore": explore}
     if savings is not None:
         plan["savings"] = savings
+    if acp_command is not None:
+        plan["acp_command"] = acp_command
     return validate_plan(plan)
 
 
@@ -99,6 +124,7 @@ def main(argv: list[str] | None = None) -> int:
     create.add_argument("--validation", action="append", default=[])
     create.add_argument("--model")
     create.add_argument("--effort")
+    create.add_argument("--acp-command", help="optional ACP Builder command for --backend acp")
     create.add_argument("--explore", action="store_true")
     create.add_argument("--savings", dest="savings", action="store_true", default=None,
                         help="opt in to per-run savings report (adds a small Navigator token cost)")
@@ -111,7 +137,7 @@ def main(argv: list[str] | None = None) -> int:
             plan = create_plan(args.handoff_id, args.mode, args.goal, args.success, args.scope,
                                context=args.context, cwd=args.cwd, validation=args.validation,
                                model=args.model, effort=args.effort, explore=args.explore,
-                               savings=args.savings)
+                               savings=args.savings, acp_command=args.acp_command)
             path = write_plan(args.run_dir, plan)
             result = {"ok": True, "plan": str(path), "builder_required": plan["builder_required"]}
         else:

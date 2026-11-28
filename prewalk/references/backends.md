@@ -7,12 +7,13 @@ The Builder is a second CLI process on a **weak model**. `scripts/builder_backen
 | `claude-code-sub` | A, Claude Pro/Max login | `claude -p --model sonnet` (`haiku`) | `--effort`, default `medium` | fixture-tested |
 | `codex-sub` | A, ChatGPT login | `codex exec -m gpt-6-luna` (`gpt-6.1-terra`) | `-c model_reasoning_effort=…`, default `high` | fixture-tested; effort key unverified |
 | `kimi-sub` | A, Kimi membership | `kimi acp` / `kimi -m kimi-code/kimi-for-coding` (`kimi-code/k3-256k`) | ACP `low/high/max`, default `low` | persistent ACP and OAuth live-verified |
-| `devin-sub` | A, Devin account | `devin acp` — `swe-2-high` (`swe-2-flash-medium`) | ACP `thought_level` `medium/high/max`, default `medium` | persistent ACP and OAuth live-verified |
+| `devin-sub` | A, Devin account | `devin acp` — `swe-2-high` (`swe-2.1`, `swe-2-flash-medium`) | ACP `thought_level` `medium/high/max`, default `medium` | persistent ACP and OAuth live-verified (`swe-2.1` fixture-tested) |
+| `acp` (`acp-generic`) | B, optional explicit | custom ACP command (`--acp-command` / `PREWALK_ACP_COMMAND`) | dynamic ACP `configOptions` | fixture-tested; explicit-only (unlisted) |
 | `opencode-api` | B, external API | opencode + DeepSeek | – | stub |
 | `pi-api` | B, external API | pi + DeepSeek | – | stub |
 | `codex-deepseek` (`codex:deepseek`) | legacy | Codex Desktop + DeepSeek manager | low/medium/high | optional, explicit only |
 
-Track A uses the user's own logged-in official CLI and never an API key: each backend removes the API-key/gateway variables from the Builder environment (`ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`, `CLAUDE_CODE_EFFORT_LEVEL`, …; `OPENAI_API_KEY`, `CODEX_API_KEY`). Prewalk never reads, stores, or forwards OAuth tokens or keys; `~/.prewalk/config.json` holds only backend/model/effort/concurrency.
+Track A uses the user's own logged-in official CLI and never an API key: each backend removes the API-key/gateway variables from the Builder environment (`ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`, `CLAUDE_CODE_EFFORT_LEVEL`, …; `OPENAI_API_KEY`, `CODEX_API_KEY`). Prewalk never reads, stores, or forwards OAuth tokens or keys; `~/.prewalk/config.json` holds only backend/model/effort/concurrency. The optional `acp` backend is one extension for ACP-compatible Builder CLIs (handling `session/request_permission` inside the isolated worktree, dynamic `configOptions`/`modes`/`session/set_model`, and standard ACP usage when emitted) and is never auto-recommended.
 
 ## Blocked as Builder
 

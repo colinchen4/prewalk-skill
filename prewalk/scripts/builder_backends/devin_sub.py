@@ -29,6 +29,7 @@ _EFFORT_SUFFIX_RE = re.compile(
 )
 _SLUG_SEP_RE = re.compile(r"[\s_]+")
 _MULTI_DASH_RE = re.compile(r"-+")
+_SWE_MINOR_VER_RE = re.compile(r"^swe-(\d+)-(\d+)(?=-|$)")
 _FAMILY_ALIASES = {"swe": "swe-2"}
 
 
@@ -51,14 +52,16 @@ def find_devin_binary() -> str | None:
 
 
 def split_model_effort(model: str | None) -> tuple[str, str | None]:
-    """Normalize a Devin model slug or label (e.g. 'SWE-2 Flash Medium') into (family, effort)."""
+    """Normalize a Devin model slug or label (e.g. 'SWE-2 Flash Medium', 'SWE-2.1 High') into (family, effort)."""
     if not model:
         return "", None
     slug = _MULTI_DASH_RE.sub("-", _SLUG_SEP_RE.sub("-", model.strip().lower())).strip("-")
+    slug = _SWE_MINOR_VER_RE.sub(r"swe-\1.\2", slug)
     slug = _FAMILY_ALIASES.get(slug, slug)
     match = _EFFORT_SUFFIX_RE.match(slug)
     if match:
-        family = _FAMILY_ALIASES.get(match.group("family"), match.group("family"))
+        family = _SWE_MINOR_VER_RE.sub(r"swe-\1.\2", match.group("family"))
+        family = _FAMILY_ALIASES.get(family, family)
         return family, match.group("effort")
     return slug, None
 
@@ -112,14 +115,15 @@ def models_match(requested_model: str | None, requested_effort: str | None,
 class DevinSub(Backend):
     id, track, family, binary, runtime_host = "devin-sub", "A", "devin", "devin", "devin"
     weak_model, weak_effort = "swe-2-high", "medium"
-    alt_models = ("swe-2-flash-medium",)
+    alt_models = ("swe-2.1", "swe-2-flash-medium")
     blocked_models = (
         "opus", "fable", "sol", "astra", "neon", "argon", "carbon", "hydrogen",
         "fusion", "adaptive", "lightning", "pro", "ultra",
     )
     supported_efforts = ("medium", "high", "max")
     env_remove = (
-        "ACP_BACKEND", "DEVIN_MODEL", "DEVIN_PERMISSION_MODE", "DEVIN_REFUSAL_FALLBACK",
+        "ACP_BACKEND", "ACP_HOST", "ACP_CLIENT", "ACP_SESSION_ID",
+        "ANTIGRAVITY_*", "DEVIN_MODEL", "DEVIN_PERMISSION_MODE", "DEVIN_REFUSAL_FALLBACK",
         "DEVIN_VERBOSITY", "WINDSURF_API_KEY", "WINDSURF_IDE_TYPE", "WINDSURF_EXT_HOST_PID",
     )
     persistent = True

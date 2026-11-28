@@ -108,7 +108,8 @@ def parse_reply(text: str) -> tuple[str | None, list[str]]:
     note = "\n".join(note_lines)[:800] if note_lines else None
     return note, contradictions
 
-def launch(run_dir: Path, plan_path: Path, backend_id: str) -> dict[str, Any]:
+def launch(run_dir: Path, plan_path: Path, backend_id: str,
+           acp_command: list[str] | str | None = None) -> dict[str, Any]:
     run_dir = run_dir.resolve()
     plan = prewalk_plan.load_plan(plan_path)
     if not plan["builder_required"]:
@@ -119,10 +120,20 @@ def launch(run_dir: Path, plan_path: Path, backend_id: str) -> dict[str, Any]:
     backend_id = spec.id
     model = plan.get("model")
     effort = plan.get("effort")
+    resolved_acp_argv: list[str] | None = None
     if backend_id == "devin-sub":
         model = spec.check_model(model or spec.weak_model)
         if effort is None and not plan.get("model"):
             effort = spec.weak_effort
+        if effort is not None:
+            spec.resolve_effort(effort, model)
+    elif backend_id == "acp":
+        from builder_backends.acp_generic import resolve_acp_argv
+
+        raw_acp = acp_command if acp_command is not None else plan.get("acp_command")
+        resolved_acp_argv, _ = resolve_acp_argv(raw_acp)
+        if model is not None:
+            model = spec.check_model(model) or None
         if effort is not None:
             spec.resolve_effort(effort, model)
     elif backend_id != "mock":
@@ -168,6 +179,8 @@ def launch(run_dir: Path, plan_path: Path, backend_id: str) -> dict[str, Any]:
                  "created_at": _now(), "cold_starts": 1,
                  "execution_count": 0, "handled_command_seq": 0, "turn_count": 0,
                  "prompt_chars_total": 0}
+        if resolved_acp_argv is not None:
+            state["acp_command"] = resolved_acp_argv
         _write_state(run_dir, state)
         proc = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "_supervise",
                                  "--run-dir", str(run_dir)],
@@ -266,7 +279,7 @@ def collect_usage(run_dir: Path, state: dict[str, Any], turn: int) -> None:
     if spy:
         with open(spy, "a", encoding="utf-8") as handle:
             handle.write(str(turn) + chr(10))
-    if state["backend"] not in ("kimi-sub", "devin-sub"):
+    if state["backend"] not in ("kimi-sub", "devin-sub", "acp"):
         state["usage_status"] = "unavailable"
         return
     session = state["session_id"]
@@ -276,8 +289,10 @@ def collect_usage(run_dir: Path, state: dict[str, Any], turn: int) -> None:
         if state["backend"] == "kimi-sub":
             prior = prewalk_runtime._load_prior_usage(direct_path, "kimi", session, turn) if turn > 1 else None
             usage = prewalk_runtime._kimi_usage(session, Path(state["builder_worktree"]), turn, prior, events)
-        else:
+        elif state["backend"] == "devin-sub":
             usage = prewalk_runtime._devin_acp_usage(session, events, turn)
+        else:
+            usage = prewalk_runtime._generic_acp_usage(session, events, turn)
     except (prewalk_runtime.InspectError, OSError, ValueError) as exc:
         usage = {"usage_status": "unavailable", "usage_error": str(exc), "models": []}
     prewalk_runtime._atomic_write_json(direct_path, usage)
@@ -417,7 +432,8 @@ def supervise(run_dir: Path) -> int:
     seen = 0
     try:
         backend = persistent_backends.create_backend(state["backend"], run_dir / "worktree", run_dir,
-                                                      state.get("model"), state.get("effort"))
+                                                      state.get("model"), state.get("effort"),
+                                                      acp_command=state.get("acp_command"))
         session = backend.start(state.get("model"), state.get("effort"))
         record_config_evidence(state, backend)
         state["cli_integrity"] = backend.integrity
@@ -517,6 +533,8 @@ def supervise(run_dir: Path) -> int:
                     state["status"] = "READY_FOR_REVIEW" if passed else "VALIDATION_FAILED"
                     state["phase"] = state["status"]
                     state["review_patch"] = str(run_dir / "builder-review.patch")
+                    if backend.permission_decisions:
+                        state["permission_approvals"] = len(backend.permission_decisions)
                     collect_usage(run_dir, state, state["turn_count"])
                     build_review(run_dir)
                 elif kind == "approve":
@@ -700,6 +718,8 @@ def main(argv: list[str] | None = None) -> int:
         if name == "launch":
             p.add_argument("--plan", required=True, type=Path)
             p.add_argument("--backend", default="kimi-sub")
+            p.add_argument("--acp-command",
+                           help="optional ACP Builder command for --backend acp")
         if name == "execute":
             p.add_argument("--text", required=True)
         if name == "route":
@@ -725,7 +745,8 @@ def main(argv: list[str] | None = None) -> int:
     output = ""
     try:
         if args.command == "launch":
-            result = launch(args.run_dir, args.plan, args.backend)
+            result = launch(args.run_dir, args.plan, args.backend,
+                            acp_command=args.acp_command)
         elif args.command in {"execute", "approve", "discard", "cancel"}:
             result = queue(args.run_dir, args.command,
                            getattr(args, "text", "") or "")

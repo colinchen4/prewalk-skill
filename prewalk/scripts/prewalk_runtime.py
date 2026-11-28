@@ -1649,6 +1649,241 @@ def _devin_acp_usage(session_id: str, events_path: Path, builder_turn: int) -> d
     return usage
 
 
+def _generic_acp_usage(session_id: str, events_path: Path, builder_turn: int) -> dict[str, Any]:
+    """Extract standard ACP token/cost usage from builder-events.jsonl when reported."""
+    events = _read_jsonl(events_path)
+
+    def obj(value: Any) -> dict[str, Any]:
+        return value if isinstance(value, dict) else {}
+
+    def pick_int(mapping: dict[str, Any], *keys: str) -> int | None:
+        for key in keys:
+            val = mapping.get(key)
+            if isinstance(val, (int, float)) and not isinstance(val, bool) and val >= 0 and float(val).is_integer():
+                return int(val)
+        return None
+
+    def model_from_options(options: Any) -> str | None:
+        if not isinstance(options, list):
+            return None
+        for opt in options:
+            if isinstance(opt, dict) and (opt.get("id") == "model" or opt.get("category") == "model"):
+                val = opt.get("currentValue")
+                if isinstance(val, str) and val:
+                    return val
+        return None
+
+    def parse_usage_dict(raw: Any) -> dict[str, int] | None:
+        d = obj(raw)
+        if not d:
+            return None
+        inp = pick_int(d, "inputTokens", "input_tokens")
+        out = pick_int(d, "outputTokens", "output_tokens")
+        if inp is None or out is None:
+            return None
+        cache_read = pick_int(
+            d, "cachedReadTokens", "cached_read_tokens",
+            "cacheReadInputTokens", "cache_read_input_tokens", "cached_input_tokens",
+        ) or 0
+        cache_write = pick_int(
+            d, "cachedWriteTokens", "cached_write_tokens",
+            "cacheCreationInputTokens", "cache_creation_input_tokens",
+        ) or 0
+        thought = pick_int(d, "thoughtTokens", "thought_tokens",
+                           "reasoningOutputTokens", "reasoning_output_tokens")
+        total = pick_int(d, "totalTokens", "total_tokens")
+        parsed: dict[str, int] = {
+            "input_tokens": inp,
+            "output_tokens": out,
+            "cached_read_tokens": cache_read,
+            "cached_write_tokens": cache_write,
+        }
+        if thought is not None:
+            parsed["thought_tokens"] = thought
+        if total is not None:
+            parsed["total_tokens"] = total
+        return parsed
+
+    requests: dict[int, tuple[str, dict[str, Any]]] = {}
+    session: str | None = None
+    active_prompt: int | None = None
+    active_model: str | None = None
+    prompt_usage_calls = 0
+    prompt_meta_usages: list[dict[str, int]] = []
+    latest_cost: dict[str, Any] | None = None
+    completed: list[tuple[dict[str, Any], str | None, int, list[dict[str, int]]]] = []
+
+    for _, envelope in events:
+        msg = obj(envelope.get("message"))
+        method, request_id = msg.get("method"), msg.get("id")
+        params = obj(msg.get("params"))
+        if envelope.get("direction") == "navigator" and type(request_id) is int:
+            if method in ("session/new", "session/prompt", "session/set_config_option", "session/set_model"):
+                requests[request_id] = (method, params)
+            if method == "session/prompt":
+                if not session or params.get("sessionId") != session or active_prompt is not None:
+                    raise InspectError("ACP prompt does not belong to one sequential Builder session")
+                active_prompt, prompt_usage_calls, prompt_meta_usages = request_id, 0, []
+            continue
+        if envelope.get("direction") != "agent":
+            continue
+        if method == "session/update":
+            if session and params.get("sessionId") not in (None, session):
+                continue
+            update = obj(params.get("update"))
+            kind = update.get("sessionUpdate")
+            if kind == "config_option_update":
+                m = model_from_options(update.get("configOptions"))
+                if m:
+                    active_model = m
+            elif kind == "usage_update" and active_prompt is not None:
+                meta = obj(update.get("_meta"))
+                if "cognition.ai/subagent_context" not in meta:
+                    prompt_usage_calls += 1
+                    meta_usage = parse_usage_dict(update.get("usage") or meta)
+                    if meta_usage:
+                        prompt_meta_usages.append(meta_usage)
+                cost_obj = obj(update.get("cost"))
+                amount = _as_number(cost_obj.get("amount"))
+                if amount is not None and amount >= 0:
+                    entry: dict[str, Any] = {"amount": amount}
+                    if isinstance(cost_obj.get("currency"), str) and cost_obj["currency"]:
+                        entry["currency"] = cost_obj["currency"]
+                    latest_cost = entry
+        elif method is None and type(request_id) is int and request_id in requests:
+            req_method, req_params = requests.pop(request_id)
+            result = obj(msg.get("result"))
+            if req_method == "session/new":
+                candidate = result.get("sessionId")
+                if session or not isinstance(candidate, str) or not candidate:
+                    raise InspectError("ACP events do not identify exactly one Builder session")
+                session = candidate
+                m = model_from_options(result.get("configOptions")) or obj(result.get("models")).get("currentModelId")
+                if isinstance(m, str) and m:
+                    active_model = m
+            elif req_method == "session/set_config_option":
+                m = model_from_options(result.get("configOptions"))
+                if m:
+                    active_model = m
+                elif req_params.get("configId") == "model" and isinstance(req_params.get("value"), str):
+                    active_model = req_params["value"]
+            elif req_method == "session/set_model":
+                if isinstance(req_params.get("modelId"), str) and req_params["modelId"]:
+                    active_model = req_params["modelId"]
+            elif req_method == "session/prompt":
+                if request_id != active_prompt:
+                    raise InspectError("ACP prompt response out of order")
+                if "error" in msg:
+                    raise InspectError("ACP prompt failed with JSON-RPC error")
+                turn_model = obj(result.get("_meta")).get("model")
+                if not isinstance(turn_model, str) or not turn_model:
+                    turn_model = active_model
+                completed.append((result, turn_model, prompt_usage_calls, list(prompt_meta_usages)))
+                active_prompt = None
+
+    if not session:
+        raise InspectError("ACP events contain no Builder session id")
+    if session_id and session != session_id:
+        raise InspectError(f"Builder session mismatch: expected {session_id} but events report {session}")
+    if len(completed) < builder_turn:
+        raise InspectError(f"ACP events contain no completed Builder turn {builder_turn}")
+
+    turns: list[dict[str, Any]] = []
+    calls: list[dict[str, Any]] = []
+    models: list[str] = []
+    for turn, (result, turn_model, usage_calls, meta_usages) in enumerate(completed[:builder_turn], 1):
+        if turn_model and turn_model not in models:
+            models.append(turn_model)
+        raw_usage = parse_usage_dict(result.get("usage"))
+        if raw_usage is None and meta_usages:
+            raw_usage = {
+                "input_tokens": sum(u["input_tokens"] for u in meta_usages),
+                "output_tokens": sum(u["output_tokens"] for u in meta_usages),
+                "cached_read_tokens": sum(u["cached_read_tokens"] for u in meta_usages),
+                "cached_write_tokens": sum(u["cached_write_tokens"] for u in meta_usages),
+            }
+            if all("total_tokens" in u for u in meta_usages):
+                raw_usage["total_tokens"] = sum(u["total_tokens"] for u in meta_usages)
+        usage_totals: dict[str, Any] | None = None
+        if raw_usage is not None:
+            inp = raw_usage["input_tokens"]
+            out = raw_usage["output_tokens"]
+            cr = raw_usage["cached_read_tokens"]
+            cw = raw_usage["cached_write_tokens"]
+            tot = raw_usage.get("total_tokens")
+            if cr > inp or (tot is not None and tot >= inp + cr + cw + out):
+                input_other = inp
+                input_total = inp + cr + cw
+            else:
+                input_other = max(0, inp - cr - cw)
+                input_total = inp
+            usage_totals = {
+                "input_tokens": inp,
+                "output_tokens": out,
+                "cached_read_tokens": cr,
+                "cached_write_tokens": cw,
+                "inputOther": input_other,
+                "inputCacheRead": cr,
+                "inputCacheCreation": cw,
+                "output": out,
+                "input_total": input_total,
+            }
+            calls.append({
+                "call": len(calls) + 1,
+                "builder_turn": turn,
+                "turn_call": 1,
+                "model": turn_model,
+                "usage": {
+                    "inputOther": input_other,
+                    "inputCacheRead": cr,
+                    "inputCacheCreation": cw,
+                    "output": out,
+                },
+            })
+        turns.append({
+            "turn": turn,
+            "model": turn_model,
+            "totals": usage_totals,
+            "call_count": usage_calls if usage_calls > 0 else (1 if usage_totals else None),
+        })
+
+    complete_turns = sum(turn["totals"] is not None for turn in turns)
+    totals = {
+        key: sum(turn["totals"][key] for turn in turns)
+        for key in ("input_tokens", "output_tokens", "cached_read_tokens", "cached_write_tokens",
+                    "inputOther", "inputCacheRead", "inputCacheCreation", "output", "input_total")
+        if all(turn["totals"] is not None and key in turn["totals"] for turn in turns)
+    }
+    ratio = _ratio(totals.get("inputCacheRead"), totals.get("input_total"))
+    if ratio is not None:
+        totals["cache_read_ratio"] = ratio
+    total_calls = (sum(turn["call_count"] for turn in turns)
+                   if all(isinstance(turn["call_count"], int) for turn in turns) else None)
+    status = ("available" if complete_turns == builder_turn else
+              "partial" if complete_turns > 0 else "unavailable")
+    report: dict[str, Any] = {
+        "host": "generic",
+        "session_id": session,
+        "builder_turn": builder_turn,
+        "turn_count": builder_turn,
+        "call_count": total_calls,
+        "turns": turns,
+        "calls": calls,
+        "models": models,
+        "totals": totals or None,
+        "usage_status": status,
+        "source": {"type": "acp_generic"},
+        "skipped_scope_count": 0,
+        "cache_ratio_denominator": "input_total" if ratio is not None else None,
+        "cost": latest_cost,
+        "cost_status": "reported" if latest_cost is not None else "unavailable",
+        "cost_scope": "session_cumulative" if latest_cost is not None else None,
+    }
+    if status != "available":
+        report["usage_error"] = "ACP Builder did not report complete token usage"
+    return report
+
+
 def inspect(
     host: str,
     events_path: Path,

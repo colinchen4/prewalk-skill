@@ -32,7 +32,7 @@ FAMILY_OF_HOST = {
     "opencode": "opencode",
     "pi": "pi",
 }
-NAVIGATOR_HOSTS = tuple(FAMILY_OF_HOST) + ("dsh", "generic")
+NAVIGATOR_HOSTS = tuple(FAMILY_OF_HOST) + ("antigravity", "dsh", "generic")
 
 BOOTSTRAP = (
     "PREWALK_PHASE: BUILDER_EXECUTE\n"

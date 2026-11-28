@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Any, Iterable
 
+from .acp_generic import AcpGeneric
 from .base import (BOOTSTRAP, BOOTSTRAP_RESUME, CANONICAL_EFFORTS, FAMILY_OF_HOST, NAVIGATOR_HOSTS,
                    RUNTIME_HOSTS, Auth, Backend, BackendError, BackendNotImplemented, Detection,
                    Launch, child_env, is_rate_limited)
@@ -25,11 +26,11 @@ from .stubs import OpenCodeApi, PiApi
 # Order matters: it is the cross-family fallback order (Track A first).
 REGISTRY: dict[str, Backend] = {b.id: b for b in (
     ClaudeCodeSub(), CodexSub(), KimiSub(), DevinSub(), OpenCodeApi(), PiApi(),
-    CodexDeepseekLegacy(), MockBackend(),
+    CodexDeepseekLegacy(), AcpGeneric(), MockBackend(),
 )}
 ALIASES = {"codex:deepseek": "codex-deepseek", "claude": "claude-code-sub",
            "claude-code": "claude-code-sub", "codex": "codex-sub", "kimi": "kimi-sub",
-           "devin": "devin-sub"}
+           "devin": "devin-sub", "acp-generic": "acp"}
 
 FALLBACK = """No Builder backend is ready. Pick one:
   A) Use your subscription (recommended):

@@ -16,15 +16,15 @@ Devin reads `SKILL.md` and follows the harness-neutral orchestration; this adapt
 
 ## Recommended Devin model pairing
 
-- **Navigator:** your parent Devin session model (for example `gemini-4-neon-high`).
-- **Builder (`devin-sub`):** `swe-2-high` (default effort `medium`) or `swe-2-flash-medium`.
+- **Navigator:** your parent Devin session model (for example `gemini-4-neon-high`), or an ACP-driven Navigator host such as Antigravity (for example Neon) running on the same machine with `devin` CLI logged in.
+- **Builder (`devin-sub`):** `swe-2-high` (default, effort `medium`), `swe-2.1`, or `swe-2-flash-medium`.
 - **Blocked as Builder:** Navigator-class and high-cost models (`neon`, `argon`, `carbon`, `hydrogen`, `opus`, `fable`, `sol`, `astra`, `fusion`, `adaptive`, `lightning`, `pro`, `ultra`). Never run a Navigator-class model as Builder.
 
 ## Auth and environment isolation
 
 `devin-sub` reuses your existing `devin auth login` credentials (Devin account OAuth). Prewalk never reads, stores, or forwards tokens or API keys.
 
-When `devin acp` or `devin auth status` is spawned from inside a Devin Desktop / Windsurf shell, the parent environment often sets `ACP_BACKEND=windsurf` (and `WINDSURF_*` / `DEVIN_*` overrides), which causes `devin` to ignore stored CLI credentials and fail with `-32000 Authentication required`. `devin-sub` strips `ACP_BACKEND`, `WINDSURF_API_KEY`, `WINDSURF_IDE_TYPE`, `WINDSURF_EXT_HOST_PID`, `DEVIN_MODEL`, `DEVIN_PERMISSION_MODE`, `DEVIN_REFUSAL_FALLBACK`, and `DEVIN_VERBOSITY` from probe and Builder child environments so stored CLI OAuth works reliably.
+When `devin acp` or `devin auth status` is spawned from inside a Devin Desktop / Windsurf shell — or from an ACP-driven Navigator such as Antigravity controlled via Devin ACP — the parent environment often sets `ACP_BACKEND=windsurf` (and `ACP_*` / `ANTIGRAVITY_*` / `WINDSURF_*` / `DEVIN_*` overrides), which causes `devin` to ignore stored CLI credentials and fail with `-32000 Authentication required`. `devin-sub` strips `ACP_BACKEND`, `ACP_HOST`, `ACP_CLIENT`, `ACP_SESSION_ID`, `ANTIGRAVITY_*`, `WINDSURF_API_KEY`, `WINDSURF_IDE_TYPE`, `WINDSURF_EXT_HOST_PID`, `DEVIN_MODEL`, `DEVIN_PERMISSION_MODE`, `DEVIN_REFUSAL_FALLBACK`, and `DEVIN_VERBOSITY` from probe and Builder child environments so stored CLI OAuth works reliably.
 
 Binary discovery checks `DEVIN_BIN`, `PATH` (`devin`), and on Windows falls back to `%LOCALAPPDATA%\Programs\Devin\resources\app\extensions\windsurf\devin\bin\devin.exe`.
 
@@ -41,11 +41,11 @@ python "<installed-prewalk>/scripts/prewalk_builder.py" approve --run-dir "<run-
 
 ### ACP model, thought level, and permissions
 
-- `devin acp` exposes `configOptions` with `id="model"` (family representative values such as `swe-2-high` for SWE-2 and `swe-2-flash-medium` for SWE-2 Flash) and `id="thought_level"` (`medium`, `high`, `max`).
-- `devin-sub` maps requested models/efforts onto accepted ACP options: e.g., `swe-2-high` with `--effort medium` sets `model="swe-2-high"` and `thought_level="medium"` (effective model `swe-2-medium`); `swe-2-flash-medium` sets `model="swe-2-flash-medium"` and `thought_level="medium"`.
+- `devin acp` exposes `configOptions` with `id="model"` (family representative values such as `swe-2-high` for SWE-2, `swe-2.1*` for SWE-2.1 when offered by the installed CLI, and `swe-2-flash-medium` for SWE-2 Flash) and `id="thought_level"` (`medium`, `high`, `max`).
+- `devin-sub` maps requested models/efforts onto accepted ACP options dynamically by family: e.g., `swe-2-high` with `--effort medium` sets `model="swe-2-high"` and `thought_level="medium"` (effective model `swe-2-medium`); `swe-2.1` (or `swe-2-1-*`) matches the advertised `swe-2.1*` ACP option with the requested `thought_level`; `swe-2-flash-medium` sets `model="swe-2-flash-medium"` and `thought_level="medium"`.
 - If `plan.json` omits `--model`, `devin-sub` defaults explicitly to `swe-2-high` / `medium` so it never inherits a user's default Fusion or Frontier model from `config.json`.
 - `session/set_mode` sets `modeId="bypass"` inside the isolated Prewalk worktree so non-interactive tool calls and validation runs do not deadlock waiting on interactive approval prompts. All changes remain isolated to the detached worktree until Navigator inspects the diff and runs `approve`.
-- Mid-run model routing (`route --compaction-id <id> --model swe-2-high --effort high` or `--model swe-2-flash-medium`) calls `session/set_config_option` on the same live ACP session and PID — no cold start.
+- Mid-run model routing (`route --compaction-id <id> --model swe-2-high --effort high`, `--model swe-2.1 --effort medium`, or `--model swe-2-flash-medium`) calls `session/set_config_option` on the same live ACP session and PID — no cold start.
 
 ## Session, final message, and usage
 

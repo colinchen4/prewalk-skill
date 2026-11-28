@@ -33,12 +33,16 @@ from pathlib import Path
 
 MODEL_OPTIONS = [
     {"value": "swe-2-high", "name": "SWE-2"},
+    {"value": "swe-2.1-high", "name": "SWE-2.1"},
     {"value": "swe-2-flash-medium", "name": "SWE-2 Flash"},
 ]
 LABELS = {
     ("swe-2-high", "medium"): "SWE-2 Medium",
     ("swe-2-high", "high"): "SWE-2 High",
     ("swe-2-high", "max"): "SWE-2 Max",
+    ("swe-2.1-high", "medium"): "SWE-2.1 Medium",
+    ("swe-2.1-high", "high"): "SWE-2.1 High",
+    ("swe-2.1-high", "max"): "SWE-2.1 Max",
     ("swe-2-flash-medium", "medium"): "SWE-2 Flash Medium",
     ("swe-2-flash-medium", "high"): "SWE-2 Flash High",
 }
@@ -95,12 +99,12 @@ for line in sys.stdin:
         cid = params.get("configId")
         val = params.get("value")
         if cid == "model":
-            if val not in ("swe-2-high", "swe-2-flash-medium"):
+            if val not in ("swe-2-high", "swe-2.1-high", "swe-2-flash-medium"):
                 emit({"jsonrpc": "2.0", "id": req_id,
                       "error": {"code": -32602, "message": f"Invalid value {val!r}"}})
                 continue
             model = val
-            thought = "high" if val == "swe-2-high" else "medium"
+            thought = "high" if val in ("swe-2-high", "swe-2.1-high") else "medium"
         elif cid == "thought_level":
             thought = val
         elif cid == "mode":
@@ -179,7 +183,7 @@ class DevinSubSpecTests(unittest.TestCase):
         self.assertEqual((b.id, b.family, b.runtime_host, b.persistent),
                          ("devin-sub", "devin", "devin", True))
         self.assertEqual((b.weak_model, b.weak_effort), ("swe-2-high", "medium"))
-        self.assertEqual(b.alt_models, ("swe-2-flash-medium",))
+        self.assertEqual(b.alt_models, ("swe-2.1", "swe-2-flash-medium"))
         self.assertEqual(b.supported_efforts, ("medium", "high", "max"))
 
     def test_blocked_frontier_models_rejected(self):
@@ -190,32 +194,47 @@ class DevinSubSpecTests(unittest.TestCase):
                 with self.assertRaises(bb.BackendError):
                     b.check_model(bad)
         self.assertEqual(b.check_model("swe-2-high"), "swe-2-high")
+        self.assertEqual(b.check_model("swe-2.1"), "swe-2.1")
+        self.assertEqual(b.check_model("swe-2.1-medium"), "swe-2.1-medium")
         self.assertEqual(b.check_model("swe-2-flash-medium"), "swe-2-flash-medium")
 
     def test_model_normalization_and_matching(self):
         self.assertEqual(devin_sub.split_model_effort("SWE-2 Flash Medium"), ("swe-2-flash", "medium"))
         self.assertEqual(devin_sub.split_model_effort("SWE-2 Medium"), ("swe-2", "medium"))
+        self.assertEqual(devin_sub.split_model_effort("swe-2.1"), ("swe-2.1", None))
+        self.assertEqual(devin_sub.split_model_effort("swe-2-1-high"), ("swe-2.1", "high"))
+        self.assertEqual(devin_sub.split_model_effort("SWE 2.1 Medium"), ("swe-2.1", "medium"))
         self.assertEqual(devin_sub.effective_model_slug("swe-2-high", "medium"), "swe-2-medium")
+        self.assertEqual(devin_sub.effective_model_slug("swe-2.1-high", "medium"), "swe-2.1-medium")
         self.assertTrue(devin_sub.models_match("swe-2-high", "medium", "SWE-2 Medium"))
         self.assertTrue(devin_sub.models_match("swe-2-high", "medium", "swe-2-high", "medium"))
+        self.assertTrue(devin_sub.models_match("swe-2.1", "medium", "SWE-2.1 Medium"))
+        self.assertTrue(devin_sub.models_match("swe-2-1-high", None, "swe-2.1-high", "high"))
         self.assertFalse(devin_sub.models_match("swe-2-high", "high", "SWE-2 Medium"))
+        self.assertFalse(devin_sub.models_match("swe-2.1", "medium", "SWE-2 Medium"))
         self.assertFalse(devin_sub.models_match("swe-2-flash-medium", "medium", "SWE-2 Medium"))
 
     def test_resolve_acp_model_option_maps_family_and_effort(self):
-        opts = [{"value": "swe-2-high"}, {"value": "swe-2-high-lightning"}, {"value": "swe-2-flash-medium"}]
+        opts = [{"value": "swe-2-high"}, {"value": "swe-2.1-high"},
+                {"value": "swe-2-high-lightning"}, {"value": "swe-2-flash-medium"}]
         self.assertEqual(devin_sub.resolve_acp_model_option("swe-2-high", opts, "medium"),
                          ("swe-2-high", "medium"))
         self.assertEqual(devin_sub.resolve_acp_model_option("swe-2-high", opts, None),
                          ("swe-2-high", "high"))
         self.assertEqual(devin_sub.resolve_acp_model_option("swe-2-medium", opts, None),
                          ("swe-2-high", "medium"))
+        self.assertEqual(devin_sub.resolve_acp_model_option("swe-2.1", opts, "medium"),
+                         ("swe-2.1-high", "medium"))
+        self.assertEqual(devin_sub.resolve_acp_model_option("swe-2-1-high", opts, None),
+                         ("swe-2.1-high", "high"))
         self.assertEqual(devin_sub.resolve_acp_model_option("swe-2-flash-high", opts, None),
                          ("swe-2-flash-medium", "high"))
 
     def test_env_sanitization_strips_acp_backend(self):
         b = bb.get("devin-sub")
         env = b.launch(turn=1, workdir="/wt", brief_path="/b.md").build_env({
-            "PATH": "/bin", "ACP_BACKEND": "windsurf", "WINDSURF_API_KEY": "secret",
+            "PATH": "/bin", "ACP_BACKEND": "windsurf", "ACP_SESSION_ID": "s-parent",
+            "ANTIGRAVITY_APP_DATA_DIR": "/home/ag", "WINDSURF_API_KEY": "secret",
             "DEVIN_MODEL": "gemini-4-neon-high", "KEEP": "1",
         })
         self.assertEqual(env, {"PATH": "/bin", "KEEP": "1"})
@@ -287,7 +306,7 @@ class DevinCliDiscoveryTests(unittest.TestCase):
         self.assertEqual(report["navigator_host"], "devin")
         self.assertEqual(report["navigator_host_source"], "auto (DEVIN env)")
         devin = next(r for r in report["backends"] if r["backend"] == "devin-sub")
-        self.assertEqual(devin["models"], ["swe-2-high", "swe-2-flash-medium"])
+        self.assertEqual(devin["models"], ["swe-2-high", "swe-2.1", "swe-2-flash-medium"])
         self.assertEqual(devin["default_model"], "swe-2-high")
         self.assertEqual(devin["default_effort"], "medium")
         self.assertTrue(devin["persistent"])
@@ -455,6 +474,29 @@ class DevinPersistentAcpTests(unittest.TestCase):
         report = prewalk_savings.run_report(self.run)
         self.assertEqual(report["mode"], "builder_only")
         self.assertGreater(report["builder_only_savings_pct"], 80.0)
+
+    def test_persistent_acp_swe2_1_under_antigravity_env(self):
+        os.environ["ANTIGRAVITY_APP_DATA_DIR"] = str(self.root / "ag")
+        check_cmd = f'"{sys.executable}" -c "from pathlib import Path; assert Path(\'hello.txt\').read_text() == \'base\\nline1\\n\'"'
+        plan = prewalk_plan.create_plan(
+            "devin-swe21", "brief_only", "Append line1 using SWE-2.1",
+            ["hello.txt updated"], ["hello.txt"], cwd=str(self.repo),
+            validation=[check_cmd], model="swe-2.1", effort="medium",
+        )
+        prewalk_plan.write_plan(self.run, plan)
+        prewalk_builder.launch(self.run, self.run / "plan.json", "devin-sub")
+        st = self.wait_status("AWAITING_NAVIGATOR")
+        self.assertEqual(st["model_status"], "verified")
+        self.assertEqual(st["config_evidence"]["model"], "swe-2.1-high")
+        self.assertEqual(st["config_evidence"]["thought_level"], "medium")
+        self.assertEqual(st["config_evidence"]["effective_model"], "swe-2.1-medium")
+        prewalk_builder.queue(self.run, "execute", "implement with swe-2.1")
+        st = self.wait_status("READY_FOR_REVIEW")
+        self.assertEqual(st["model_status"], "verified")
+        self.assertEqual(st["observed_models"], ["swe-2.1-medium"])
+        prewalk_builder.queue(self.run, "approve")
+        self.wait_status("approved")
+        self.assertEqual((self.repo / "hello.txt").read_text(encoding="utf-8"), "base\nline1\n")
 
 
 if __name__ == "__main__":
