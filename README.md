@@ -31,7 +31,7 @@
 
 ### 第 1 步：安装 Skill
 
-从 [Releases 页面](https://github.com/colinchen4/prewalk-skill/releases/latest) 下载 `prewalk-v1.0.0.zip`，解压出 `prewalk/` 文件夹，放到你正在用的 AI 编程工具对应的目录里：
+从 [Releases 页面](https://github.com/colinchen4/prewalk-skill/releases/latest) 下载 `v1.0.0` 压缩包（`Source code (zip)` 或独立发布包），解压后将其中的 `prewalk/` 文件夹放到你正在用的 AI 编程工具对应的目录里：
 
 | 你使用的工具 | 全局安装目录（所有项目可用） | 仅当前项目可用 |
 | --- | --- | --- |
@@ -40,7 +40,7 @@
 | **Claude Code** | `~/.claude/skills/prewalk/` | `<项目目录>/.claude/skills/prewalk/` |
 | **Codex** | `~/.codex/skills/prewalk/` | 项目对应的 skills 目录 |
 
-> **小提示：** `prewalk-v1.0.0.zip` 解压后顶层就是 `prewalk/` 文件夹，直接解压到上面表格中 `skills/` 目录下即可，不需要手动整理文件。
+> **小提示：** 放进去后，请确认 `SKILL.md` 的路径形如 `.../skills/prewalk/SKILL.md`（不要多套一层目录）。也可以直接用 `git clone --branch v1.0.0` 拉取后复制 `prewalk/` 文件夹。
 
 ### 第 2 步：确认基础环境
 

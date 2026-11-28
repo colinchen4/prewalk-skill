@@ -29,7 +29,7 @@ You **do not** need to memorize CLI commands. Once installed, just talk to your 
 
 ### Step 1: Install the Skill
 
-Download `prewalk-v1.0.0.zip` from [Releases](https://github.com/colinchen4/prewalk-skill/releases/latest) and extract the `prewalk/` folder into your AI tool's skills directory:
+Download the `v1.0.0` archive from [Releases](https://github.com/colinchen4/prewalk-skill/releases/latest) (`Source code (zip)` or standalone release archive), extract it, and copy the `prewalk/` folder into your AI tool's skills directory:
 
 | Tool | Global Install (all projects) | Project-Only Install |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ Download `prewalk-v1.0.0.zip` from [Releases](https://github.com/colinchen4/prew
 | **Codex** | `~/.codex/skills/prewalk/` | Project skills directory |
 | **DSH / Others** | Load via native profile/plugin or shim | See [`prewalk/adapters/README.md`](prewalk/adapters/README.md) |
 
-> **Tip:** `prewalk-v1.0.0.zip` already has `prewalk/` as its top-level folder, so you can unzip it directly into your tool's `skills/` directory.
+> **Tip:** Make sure `SKILL.md` ends up at `.../skills/prewalk/SKILL.md` (without an extra nested folder). You can also run `git clone --branch v1.0.0` and copy `prewalk/`.
 
 ### Step 2: Check Prerequisites
 
