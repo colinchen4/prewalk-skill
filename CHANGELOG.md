@@ -1,5 +1,31 @@
 # Changelog / 更新日志
 
+## [v1.1.0] - 2026-11-28
+
+新增 Devin `swe-2.1` 模型支持、Antigravity 宿主自动识别与通用持久 ACP 施工员后端 / Adds Devin `swe-2.1` Builder support, Antigravity Navigator host auto-detection, and a generic persistent ACP Builder backend.
+
+### 中文摘要
+
+- **Devin `swe-2.1` 施工员模型支持与实测验证**：
+  - `devin-sub` 新增 `swe-2.1` 可选模型（支持 `swe-2.1` / `swe-2-1-*` / `SWE-2.1` 归一化与 ACP 选项动态匹配），并在 Devin CLI `3000.15.14` 上完成多轮持久会话、缓存统计、独立测试验收与安全合并真机实测。
+- **Antigravity 宿主自动识别与环境隔离**：
+  - `prewalk.py models` / `doctor` 新增 `antigravity` 宿主自动检测（优先于嵌套环境变量），并在子进程环境中自动剥离 `ANTIGRAVITY_*` 与 `ACP_*` 宿主变量，避免干扰子代理登录态。
+- **通用持久 ACP 后端（`--backend acp`）**：
+  - 新增显式启用的通用 ACP 后端（`--backend acp --acp-command "<agent> acp"`、`plan.json["acp_command"]` 或 `PREWALK_ACP_COMMAND`），支持动态 `configOptions` / `modes` / `models` 协商、`session/request_permission` 隔离工作区自动放行及通用 ACP 用量提取。
+- **测试覆盖**：
+  - 新增 `test_acp_compat.py` 及 `swe-2.1` 用例，全量 `prewalk/tests` 241 项测试与 `codex-deepseek-subagent/tests` 21 项测试全部通过。
+
+### English Highlights
+
+- **Devin `swe-2.1` Builder support (live-verified)**:
+  - Added `swe-2.1` to `devin-sub` with `swe-2.1` / `swe-2-1-*` normalization, dynamic ACP option mapping, and end-to-end live verification on Devin CLI `3000.15.14` (persistent multi-turn session, cache accounting, independent validation, and clean approval).
+- **Antigravity Navigator host auto-detection & env isolation**:
+  - Automatically detects `antigravity` as the Navigator host and strips parent `ANTIGRAVITY_*` and `ACP_*` environment variables when spawning probe and Builder child processes.
+- **Generic persistent ACP backend (`--backend acp`)**:
+  - Added an explicit-only generic ACP backend (`--acp-command`, `plan.json["acp_command"]`, or `PREWALK_ACP_COMMAND`) with dynamic `configOptions` / `modes` / `models` negotiation, automatic `session/request_permission` handling inside isolated worktrees, and generic ACP usage extraction.
+- **Verification**:
+  - Added `test_acp_compat.py` and `swe-2.1` coverage; all 241 `prewalk/tests` and 21 `codex-deepseek-subagent/tests` pass.
+
 ## [v1.0.0] - 2026-11-27
 
 Prewalk 首个正式发布版本 / First official release of Prewalk.

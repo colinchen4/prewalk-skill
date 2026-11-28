@@ -39,7 +39,7 @@ def _load_version() -> str:
             return text
     except OSError:
         pass
-    return "1.0.0"
+    return "1.1.0"
 
 
 VERSION = _load_version()

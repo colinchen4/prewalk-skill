@@ -4,7 +4,7 @@
 
 > **Let a strong model plan and review real diffs, while a fast, low-cost persistent model writes the code and runs the tests — saving quota without risking your working tree.**
 
-**Current Release: `v1.0.0`** · [Download Release Package](https://github.com/colinchen4/prewalk-skill/releases/latest)
+**Current Release: `v1.1.0`** · [Download Release Package](https://github.com/colinchen4/prewalk-skill/releases/latest)
 
 ---
 
@@ -29,7 +29,7 @@ You **do not** need to memorize CLI commands. Once installed, just talk to your 
 
 ### Step 1: Install the Skill
 
-Download the `v1.0.0` archive from [Releases](https://github.com/colinchen4/prewalk-skill/releases/latest) (`Source code (zip)` or standalone release archive), extract it, and copy the `prewalk/` folder into your AI tool's skills directory:
+Download the `v1.1.0` archive from [Releases](https://github.com/colinchen4/prewalk-skill/releases/latest) (`Source code (zip)` or standalone release archive), extract it, and copy the `prewalk/` folder into your AI tool's skills directory:
 
 | Tool | Global Install (all projects) | Project-Only Install |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ Download the `v1.0.0` archive from [Releases](https://github.com/colinchen4/prew
 | **Codex** | `~/.codex/skills/prewalk/` | Project skills directory |
 | **DSH / Others** | Load via native profile/plugin or shim | See [`prewalk/adapters/README.md`](prewalk/adapters/README.md) |
 
-> **Tip:** Make sure `SKILL.md` ends up at `.../skills/prewalk/SKILL.md` (without an extra nested folder). You can also run `git clone --branch v1.0.0` and copy `prewalk/`.
+> **Tip:** Make sure `SKILL.md` ends up at `.../skills/prewalk/SKILL.md` (without an extra nested folder). You can also run `git clone --branch v1.1.0` and copy `prewalk/`.
 
 ### Step 2: Check Prerequisites
 
@@ -86,7 +86,8 @@ Simply mention **Prewalk** in your prompt:
 | Backend | Mode | Default & Alternate Models | Effort | Validation Status |
 | --- | --- | --- | --- | --- |
 | `kimi-sub` | Persistent ACP | `kimi-code/kimi-for-coding`, `kimi-code/k3-256k` | `low`, `high`, `max` (default `low`) | **Live-verified** (ACP + Desktop OAuth) |
-| `devin-sub` | Persistent ACP | `swe-2-high`, `swe-2-flash-medium` | `medium`, `high`, `max` (default `medium`) | **Live-verified** (ACP + Devin OAuth) |
+| `devin-sub` | Persistent ACP | `swe-2-high`, `swe-2.1`, `swe-2-flash-medium` | `medium`, `high`, `max` (default `medium`) | **Live-verified** (ACP + Devin OAuth, incl. `swe-2.1` & Antigravity host) |
+| `acp` | Persistent ACP (explicit only) | Determined by target ACP agent (`--acp-command`) | Negotiated dynamically | Fixture-tested generic ACP client |
 | `claude-code-sub` | Legacy one-shot | `sonnet`, `haiku` | `low` through `max` (default `medium`) | Fixture-tested (not live-run) |
 | `codex-sub` | Legacy one-shot | `gpt-6-luna`, `gpt-6.1-terra` | `low` through `max` (default `high`) | Fixture-tested (effort key & Luna availability unverified) |
 | `codex-deepseek` | Legacy, explicit only | `deepseek-flash` | `low`, `medium`, `high` | Optional host-specific manager |
@@ -312,12 +313,12 @@ python3 prewalk/scripts/prewalk_builder.py record-usage \
 
 ```text
 prewalk/
-  VERSION                          # Release version (1.0.0)
+  VERSION                          # Release version (1.1.0)
   SKILL.md                         # Lean agent orchestration instructions
   adapters/                        # Host-specific launch/resume/usage contracts
   references/                      # Full persistent protocol, backend registry, legacy docs
   scripts/                         # Python stdlib CLI, supervisor, layers, savings
-  tests/                           # Offline unit & end-to-end test suite (233 tests)
+  tests/                           # Offline unit & end-to-end test suite (241 tests)
 codex-deepseek-subagent/           # Optional host-specific Codex manager (21 tests)
 README.md                          # Chinese-first user guide
 README.en.md                       # English documentation (this file)
@@ -337,11 +338,11 @@ python3 -m unittest discover -s prewalk/tests
 python3 -m unittest discover -s codex-deepseek-subagent/tests
 ```
 
-Current `v1.0.0` verification evidence:
+Current `v1.1.0` verification evidence:
 
-- **`prewalk/tests`**: **233 tests pass** (one POSIX-only process-group test skipped on Windows).
+- **`prewalk/tests`**: **241 tests pass** (one POSIX-only process-group test skipped on Windows).
 - **`codex-deepseek-subagent/tests`**: **21 tests pass**.
-- **Live ACP verification**: Verified end-to-end on both Kimi ACP (`kimi-sub`) and Devin ACP (`devin-sub`).
+- **Live ACP verification**: Verified end-to-end on both Kimi ACP (`kimi-sub`) and Devin ACP (`devin-sub`, including `swe-2.1` and Antigravity Navigator host).
 
 Protocol references:
 

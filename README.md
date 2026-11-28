@@ -6,7 +6,7 @@
 >
 > *Prewalk pairs a strong **Navigator** (plans & reviews real diffs) with a lightweight persistent **Builder** (codes & tests in an isolated Git worktree) — cutting token/quota burn without sacrificing quality.*
 
-**当前正式版本：`v1.0.0`** · [下载发布包 (Releases)](https://github.com/colinchen4/prewalk-skill/releases/latest)
+**当前正式版本：`v1.1.0`** · [下载发布包 (Releases)](https://github.com/colinchen4/prewalk-skill/releases/latest)
 
 ---
 
@@ -31,7 +31,7 @@
 
 ### 第 1 步：安装 Skill
 
-从 [Releases 页面](https://github.com/colinchen4/prewalk-skill/releases/latest) 下载 `v1.0.0` 压缩包（`Source code (zip)` 或独立发布包），解压后将其中的 `prewalk/` 文件夹放到你正在用的 AI 编程工具对应的目录里：
+从 [Releases 页面](https://github.com/colinchen4/prewalk-skill/releases/latest) 下载 `v1.1.0` 压缩包（`Source code (zip)` 或独立发布包），解压后将其中的 `prewalk/` 文件夹放到你正在用的 AI 编程工具对应的目录里：
 
 | 你使用的工具 | 全局安装目录（所有项目可用） | 仅当前项目可用 |
 | --- | --- | --- |
@@ -40,7 +40,7 @@
 | **Claude Code** | `~/.claude/skills/prewalk/` | `<项目目录>/.claude/skills/prewalk/` |
 | **Codex** | `~/.codex/skills/prewalk/` | 项目对应的 skills 目录 |
 
-> **小提示：** 放进去后，请确认 `SKILL.md` 的路径形如 `.../skills/prewalk/SKILL.md`（不要多套一层目录）。也可以直接用 `git clone --branch v1.0.0` 拉取后复制 `prewalk/` 文件夹。
+> **小提示：** 放进去后，请确认 `SKILL.md` 的路径形如 `.../skills/prewalk/SKILL.md`（不要多套一层目录）。也可以直接用 `git clone --branch v1.1.0` 拉取后复制 `prewalk/` 文件夹。
 
 ### 第 2 步：确认基础环境
 
@@ -91,7 +91,8 @@ python3 prewalk/scripts/prewalk.py models
 | 工具 / 后端 | 运行方式 | 默认 / 可选施工员模型 | 思考力度（默认） | 当前验证状态 |
 | --- | --- | --- | --- | --- |
 | **Kimi Code (`kimi-sub`)** | 持久 ACP 会话 | `kimi-code/kimi-for-coding`、`kimi-code/k3-256k` | `low` / `high` / `max`（默认 `low`） | **已实测通过**（ACP + Desktop OAuth） |
-| **Devin (`devin-sub`)** | 持久 ACP 会话 | `swe-2-high`、`swe-2-flash-medium` | `medium` / `high` / `max`（默认 `medium`） | **已实测通过**（ACP + Devin OAuth） |
+| **Devin (`devin-sub`)** | 持久 ACP 会话 | `swe-2-high`、`swe-2.1`、`swe-2-flash-medium` | `medium` / `high` / `max`（默认 `medium`） | **已实测通过**（ACP + Devin OAuth，含 `swe-2.1` 与 Antigravity 宿主） |
+| **通用 ACP (`acp`)** | 持久 ACP 会话（显式指定） | 视目标 ACP Agent 而定（`--acp-command`） | 自动协商 | 测试夹具验证（支持任意标准 ACP CLI） |
 | **Claude Code (`claude-code-sub`)** | 兼容单次模式 | `sonnet`、`haiku` | `low` ~ `max`（默认 `medium`） | 测试夹具验证（未做在线端到端实测） |
 | **Codex (`codex-sub`)** | 兼容单次模式 | `gpt-6-luna`、`gpt-6.1-terra` | `low` ~ `max`（默认 `high`） | 测试夹具验证（参数与模型可用性未全局实测） |
 | **Codex + DeepSeek (`codex-deepseek`)** | 兼容显式模式 | `deepseek-flash` | `low` / `medium` / `high` | 可选，需配合 `codex-deepseek-subagent` |
@@ -369,12 +370,12 @@ python3 prewalk/scripts/prewalk_builder.py record-usage \
 
 ```text
 prewalk/
-  VERSION                          # 当前版本号 (1.0.0)
+  VERSION                          # 当前版本号 (1.1.0)
   SKILL.md                         # Agent 读取的核心编排指令（保持精简英文以节省 Token）
   adapters/                        # 各宿主工具适配器（Kimi、Devin、Claude Code、Codex、DSH、通用协议）
   references/                      # 持久协议、后端注册表、传统单次模式等详细规范
   scripts/                         # Python 标准库实现的 CLI 与持久监督进程（零外部依赖）
-  tests/                           # 完整离线单元与端到端测试套件（233 项测试）
+  tests/                           # 完整离线单元与端到端测试套件（241 项测试）
 codex-deepseek-subagent/           # 可选：Codex + DeepSeek 专用管理器（21 项测试）
 README.md                          # 中文用户指南（本文件）
 README.en.md                       # 英文完整文档
@@ -394,11 +395,11 @@ python3 -m unittest discover -s prewalk/tests
 python3 -m unittest discover -s codex-deepseek-subagent/tests
 ```
 
-当前发布版本（`v1.0.0`）验证结果：
+当前发布版本（`v1.1.0`）验证结果：
 
-- **`prewalk/tests`：233 项测试全部通过**（Windows 下自动跳过 1 项 POSIX 进程组测试）。
+- **`prewalk/tests`：241 项测试全部通过**（Windows 下自动跳过 1 项 POSIX 进程组测试）。
 - **`codex-deepseek-subagent/tests`：21 项测试全部通过**。
-- **真实在线实测**：Kimi ACP (`kimi-sub`) 与 Devin ACP (`devin-sub`) 均已通过完整持久会话、隔离 worktree 执行、独立测试验证、用量采集与安全合并实测。
+- **真实在线实测**：Kimi ACP (`kimi-sub`) 与 Devin ACP (`devin-sub`，含 `swe-2.1` 及 Antigravity 宿主) 均已通过完整持久会话、隔离 worktree 执行、独立测试验证、用量采集与安全合并实测。
 
 ### 详细技术规范
 
