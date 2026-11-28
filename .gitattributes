@@ -1,0 +1,8 @@
+# Keep GitHub release archives (git archive) scoped strictly to the `prewalk/` Skill root
+/.gitattributes export-ignore
+/.gitignore export-ignore
+/CHANGELOG.md export-ignore
+/LICENSE export-ignore
+/README.md export-ignore
+/README.en.md export-ignore
+/codex-deepseek-subagent export-ignore
