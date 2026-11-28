@@ -206,5 +206,17 @@ class SelfTestTests(CliCase):
         self.assertEqual(code, 2)
 
 
+class VersionTests(CliCase):
+    def test_version_flag_matches_version_file(self):
+        version_file = Path(__file__).parents[1] / "VERSION"
+        expected = version_file.read_text(encoding="utf-8").strip()
+        self.assertEqual(prewalk.VERSION, expected)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as ctx:
+            prewalk.main(["--version"])
+        self.assertEqual(ctx.exception.code, 0)
+        self.assertEqual(out.getvalue().strip(), f"prewalk {expected}")
+
+
 if __name__ == "__main__":
     unittest.main()

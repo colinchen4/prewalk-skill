@@ -31,6 +31,20 @@ import prewalk_config  # noqa: E402
 EXIT_NOTHING_READY = 3
 
 
+def _load_version() -> str:
+    vf = Path(__file__).resolve().parents[1] / "VERSION"
+    try:
+        text = vf.read_text(encoding="utf-8").strip()
+        if text:
+            return text
+    except OSError:
+        pass
+    return "1.0.0"
+
+
+VERSION = _load_version()
+
+
 def detect_navigator_host(explicit: str | None = None) -> tuple[str | None, str]:
     if explicit:
         return explicit, "--navigator-host"
@@ -248,6 +262,7 @@ def selftest(backend: str | None, model: str | None, effort: str | None, keep: b
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="prewalk", description=__doc__.splitlines()[0])
+    parser.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("models", help="read-only list of currently usable Builder models")
     p.add_argument("--json", action="store_true")

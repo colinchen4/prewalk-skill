@@ -1,5 +1,6 @@
 ---
 name: prewalk
+version: "1.0.0"
 description: "Run an orchestrated Prewalk coding handoff: Navigator (the parent agent) investigates and plans, a configured Builder executor implements in one persistent session on an isolated worktree, and Navigator reviews the actual diff before approving. Use for Prewalk, Navigator-to-Builder execution, or to resume from PREWALK_PHASE markers (BUILDER_EXECUTE, BUILDER_RESUME, NAVIGATOR_REVIEW, or accepted legacy markers)."
 ---
 

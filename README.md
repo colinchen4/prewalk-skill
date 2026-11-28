@@ -1,108 +1,251 @@
 # Prewalk
 
-Prewalk is an evidence-driven, cache-aware coding orchestrator. A strong **Navigator** classifies and plans, one persistent **Builder** implements and validates in an isolated Git worktree, and Navigator approves only the actual diff and verification evidence.
+**简体中文** | [English](README.en.md) | [更新日志 (Changelog)](CHANGELOG.md) | [商业许可 (License)](LICENSE)
 
-It is not a single-prompt handoff anymore. The current protocol combines Navigator-only planning, persistent ACP sessions, pure-Git checkpoints, independent validation, compaction-time model routing, and explicit approval before any change returns to the original worktree.
+> **让强模型负责思考和验收，让快/省模型负责写代码和跑测试——更省额度，也不怕改坏你的项目。**
+>
+> *Prewalk pairs a strong **Navigator** (plans & reviews real diffs) with a lightweight persistent **Builder** (codes & tests in an isolated Git worktree) — cutting token/quota burn without sacrificing quality.*
 
-## Core guarantees
+**当前正式版本：`v1.0.0`** · [下载发布包 (Releases)](https://github.com/colinchen4/prewalk-skill/releases/latest)
 
-- **No Builder before a plan.** Navigator finishes classification and planning before any Builder process or model call starts.
-- **One Builder, one session.** No parallel Builders and no best-of-N. Exploration and implementation reuse the same PID/session.
-- **No approval from prose.** Builder summaries and self-assessments are not acceptance evidence.
-- **Full diffs, always.** L0/L1/L2 checkpoints and complete patches are retained; failed worktrees are not silently deleted.
-- **No automatic merge.** A patch is applied to the original worktree only after explicit Navigator approval and `git apply --check`.
-- **No mandatory framework.** Core uses Python stdlib, Git, and the host CLI. LayerFS, Serena, MCP language servers, and LSP are optional enhancements, not requirements.
+---
 
-## Architecture
+## 一句话看懂 Prewalk
+
+平时用 AI 写代码，经常遇到两个纠结：
+
+- **全程用最强模型**：理解准、方案好，但大批量改代码、补测试非常烧额度 / 烧钱；
+- **直接换便宜模型**：省钱是省钱，但容易理解跑偏、改乱文件，甚至嘴上汇报“已修复”其实测试根本没过。
+
+**Prewalk 把这两种能力拆开配合：**
+
+1. **领航员（Navigator，你当前对话里的强模型）**：先读代码、理清思路、定好修改方案；必要时先亲手改好 1 个“样板文件”。
+2. **施工员（Builder，后台轻量/低成本模型）**：在一个**完全独立隔离的 Git 工作区**里，照着方案一口气把代码写完并跑完测试，**绝不碰你当前正在改的文件**。
+3. **眼见为实的验收（Navigator Review）**：领航员**不听施工员口头汇报**，只检查真实的代码 Diff 和独立跑出来的测试日志；确认全部通过、且无合并冲突后，才把改动应用回你的项目。
+
+---
+
+## 3 分钟快速上手（普通用户推荐）
+
+你**不需要记任何复杂命令**。装好 Skill 后，像平时一样用自然语言跟 AI 说话就行。
+
+### 第 1 步：安装 Skill
+
+从 [Releases 页面](https://github.com/colinchen4/prewalk-skill/releases/latest) 下载 `prewalk-v1.0.0.zip`，解压出 `prewalk/` 文件夹，放到你正在用的 AI 编程工具对应的目录里：
+
+| 你使用的工具 | 全局安装目录（所有项目可用） | 仅当前项目可用 |
+| --- | --- | --- |
+| **Kimi Code**（推荐） | `~/.agents/skills/prewalk/` | `<项目目录>/.agents/skills/prewalk/` |
+| **Devin CLI / Desktop**（推荐） | macOS / Linux: `~/.config/devin/skills/prewalk/`<br>Windows: `%APPDATA%\devin\skills\prewalk\` | `<项目目录>/.devin/skills/prewalk/` |
+| **Claude Code** | `~/.claude/skills/prewalk/` | `<项目目录>/.claude/skills/prewalk/` |
+| **Codex** | `~/.codex/skills/prewalk/` | 项目对应的 skills 目录 |
+
+> **小提示：** `prewalk-v1.0.0.zip` 解压后顶层就是 `prewalk/` 文件夹，直接解压到上面表格中 `skills/` 目录下即可，不需要手动整理文件。
+
+### 第 2 步：确认基础环境
+
+- 已安装 **Python 3.11+** 和 **Git**（Windows 如果没有 `python3` 命令，用 `python` 或 `py` 即可）。
+- 你的 AI 编程工具已完成正常登录（例如 Kimi Desktop 登录，或执行过 `devin auth login`）。
+  - **无需配置任何 API Key**，也无需繁琐的初始化向导。
+
+如果想先确认本机安装版本和可用的施工员模型，可以选跑这两条只读命令（不会修改任何配置）：
+
+```sh
+python3 prewalk/scripts/prewalk.py --version
+python3 prewalk/scripts/prewalk.py models
+```
+
+### 第 3 步：直接用自然语言跟 AI 对话
+
+打开你的 AI 编程工具，直接在聊天框里带上 **Prewalk** 即可，比如：
+
+- **批量改造场景**
+  > “用 Prewalk 帮我把 `src/handlers/` 下剩下的接口都按 `user_handler.py` 的写法补上参数校验，并跑通全部单元测试。”
+- **补测试 / 写样板代码场景**
+  > “用 Prewalk 给 `services/` 里的核心函数补全边界条件单元测试，确保测试全部通过。”
+- **英文提示同样支持**
+  > `Use prewalk to migrate the remaining endpoints in src/api/ to the new error handler and verify with pytest.`
+
+#### 对话时会发生什么？
+
+1. **确认一次模型搭配**：AI 会先向你确认“领航员”和“施工员”用的模型。首次直接回复 **“用默认”**（`use defaults`），之后直接回复 **“复用上次”**（`reuse last`）即可，全程不会反复打扰你。
+2. **领航员分析与规划**：强模型先查看代码并制定方案（如果任务很小或全靠架构判断，领航员会自动选择自己直接做完，不会多此一举）。
+3. **施工员后台隔离施工**：轻量模型在独立临时工作区写代码并跑测试；你的原项目目录和未提交改动完全安全。
+4. **验收并合并**：领航员核对真实 Diff 和测试结果，确认无误后自动应用到你的工作区并向你汇报结果。
+
+---
+
+## 为什么大家放心用 Prewalk？（6 大核心保障）
+
+- **先想清楚再派工**：领航员没完成排查和规划之前，绝不会启动任何施工员进程。
+- **独立工作区，不弄脏现场**：施工员在独立的 Git worktree 里干活；你原目录里没提交的草稿（dirty changes）会被完整保留，绝不会被覆盖。
+- **不听口头汇报，只看真实证据**：施工员说“改好了、测试过了”不算数，领航员只认真实代码 Diff 和监控脚本独立跑出来的测试退出码与日志。
+- **先测冲突再合并**：验收通过后，会先做 `git apply --check` 冲突检测再应用补丁；万一失败或冲突，失败现场完整保留，绝不静默丢弃。
+- **零密钥接触**：复用你本机官方 CLI 的 OAuth 登录态，Prewalk 不读取、不保存、不转发任何 API Key 或登录 Token。
+- **自动防踩坑省额度**：默认不把施工员开到 `max` 思考力度（`max` 容易过度重复规划、白烧额度），并自动禁止高价旗舰模型被误选为施工员。
+
+---
+
+## 支持的工具与模型一览
+
+| 工具 / 后端 | 运行方式 | 默认 / 可选施工员模型 | 思考力度（默认） | 当前验证状态 |
+| --- | --- | --- | --- | --- |
+| **Kimi Code (`kimi-sub`)** | 持久 ACP 会话 | `kimi-code/kimi-for-coding`、`kimi-code/k3-256k` | `low` / `high` / `max`（默认 `low`） | **已实测通过**（ACP + Desktop OAuth） |
+| **Devin (`devin-sub`)** | 持久 ACP 会话 | `swe-2-high`、`swe-2-flash-medium` | `medium` / `high` / `max`（默认 `medium`） | **已实测通过**（ACP + Devin OAuth） |
+| **Claude Code (`claude-code-sub`)** | 兼容单次模式 | `sonnet`、`haiku` | `low` ~ `max`（默认 `medium`） | 测试夹具验证（未做在线端到端实测） |
+| **Codex (`codex-sub`)** | 兼容单次模式 | `gpt-6-luna`、`gpt-6.1-terra` | `low` ~ `max`（默认 `high`） | 测试夹具验证（参数与模型可用性未全局实测） |
+| **Codex + DeepSeek (`codex-deepseek`)** | 兼容显式模式 | `deepseek-flash` | `low` / `medium` / `high` | 可选，需配合 `codex-deepseek-subagent` |
+| **DSH / 其他工具** | 适配器接入 | 视具体工具而定 | — | 见 [`prewalk/adapters/README.md`](prewalk/adapters/README.md) |
+
+> **关于思考力度与模型保护：**
+> - 领航员默认沿用你**当前聊天窗口的模型和思考力度**。
+> - 施工员推荐轻量模型配 `medium`（Kimi 默认 `low`），简单批量改造用 `low`，遇到连续报错才按需升到 `high`；涉及需求或架构决策时直接退回给领航员，而不是硬开 `max`。
+> - 所有高价/旗舰模型（如 Claude `opus*`/`best`、Codex Sol/Astra、Kimi `kimi-for-coding-highspeed`、Devin `neon`/`argon`/`opus`/`fusion`/`pro`/`ultra` 等）默认被禁止作为施工员，防止误烧额度。
+
+---
+
+## 三种协作模式（AI 自动选择，无需手填）
+
+你不需要背这些模式名，领航员看完代码后会自动帮你挑最合适的一种：
+
+| 模式 | 适合什么任务 | 谁来写代码 |
+| --- | --- | --- |
+| **纯方案派工 (`brief_only`)** | 需求清楚、改动偏机械重复、有测试兜底（如批量补单测、按规范改文案/日志） | 领航员只写方案，施工员全部实现 |
+| **打样带飞 (`sample_guided`)** | 有一定设计技巧的批量改造（如统一重构 15 个接口） | 领航员先亲手改好 1 个样板（L1），施工员照着样板改完剩下的 |
+| **领航员直做 (`navigator_only`)** | 改动很小，或几乎每一步都需要架构/业务判断 | 领航员自己直接做完，不启动施工员 |
+
+---
+
+## 常见问题（FAQ）
+
+<details>
+<summary><strong>1. 我当前工作区还有没提交的改动，用 Prewalk 会不会搞丢？</strong></summary>
+
+不会。启动时 Prewalk 会先用纯 Git 记录你的当前状态作为基线快照（L0），施工员在完全独立的 Git worktree 里干活，不会修改你原目录的 `HEAD`、暂存区或工作区文件。只有在领航员验收通过且冲突检测无误后，才会把本次改动补丁应用回来。
+
+</details>
+
+<details>
+<summary><strong>2. 需要单独买 API Key 吗？安全吗？</strong></summary>
+
+不需要。推荐路径（Kimi Code / Devin）直接复用你本机官方客户端已登录的订阅/账号 OAuth 状态。施工员子进程启动时还会自动清理环境变量中多余的第三方 API Key 与模型覆盖变量，配置文件（`~/.prewalk/config.json`）也只保存模型名与偏好，绝不存任何密钥。
+
+</details>
+
+<details>
+<summary><strong>3. 怎么看这次任务帮我省了多少钱？（可选省钱报告）</strong></summary>
+
+省钱估算报告**默认关闭**——因为开启后会在对话结束时多返回一点汇总字段，稍微多消耗一点点领航员 Token。如果你想看省钱估算，可以任选以下方式开启：
+
+- 单次开启：在规划时加 `--savings`，或运行前设置环境变量 `PREWALK_SAVINGS=1`；
+- 长期开启：`python3 prewalk/scripts/prewalk.py setup --savings`；
+- 跑完再看（不耗对话 Token）：`python3 prewalk/scripts/prewalk_builder.py report --run-dir <运行目录>`。
+
+定价表由你自己维护在 `~/.prewalk/prices.json`（运行 `python3 prewalk/scripts/prewalk_savings.py prices-template` 可打印模板）。报告仅作为估算参考，并非账单，且会明确标出计算假设。
+
+</details>
+
+<details>
+<summary><strong>4. 如果施工员卡住了，或者我想中途取消怎么办？</strong></summary>
+
+Prewalk 内置了基于输出活跃度的空闲超时（默认 1800 秒，有流式输出会自动续期），也可以随时运行：
+
+```sh
+python3 prewalk/scripts/prewalk_builder.py cancel --run-dir <运行目录> --wait
+```
+
+取消后状态会标记为 `cancelled`，但施工员已经写了一半的代码和独立 worktree 仍会保留，方便你排查或手动接管。
+
+</details>
+
+<details>
+<summary><strong>5. Windows 下提示找不到 <code>python3</code> 怎么办？</strong></summary>
+
+把命令里的 `python3` 换成 `python` 或 `py` 即可。Prewalk 已针对 Windows 做了进程组控制、环境变量大小写清理和文件锁重试兼容。
+
+</details>
+
+---
+
+## 进阶：架构与开发者命令行参考
+
+普通 C 端用户看到这里就已经够用了；如果你是开发者，想了解内部协议或手动调用脚本编排，可以展开下方详细说明。
+
+<details>
+<summary><strong>📐 架构流程图与持久施工员状态机</strong></summary>
+
+### 整体工作流
 
 ```mermaid
 flowchart TD
-    subgraph N["Navigator — strong model"]
-        A["Orient: Git, ripgrep, deterministic index"] --> B{"Classify"}
-        B -->|"brief_only"| C["Plan only; no Navigator edit"]
-        B -->|"sample_guided"| D["L0 + Navigator sample L1"]
-        B -->|"navigator_only"| E["Navigator implements directly; no Builder"]
-        C --> F["Complete plan and validation commands"]
+    subgraph N["领航员 Navigator（强模型）"]
+        A["排查代码：Git / ripgrep / 确定性索引"] --> B{"任务分类"}
+        B -->|"brief_only（纯方案）"| C["仅定方案，不动代码"]
+        B -->|"sample_guided（打样）"| D["记录 L0 + 写 1 个样板 L1"]
+        B -->|"navigator_only（直做）"| E["领航员直接完成，不启动施工员"]
+        C --> F["生成完整计划与独立验证命令"]
         D --> F
     end
 
-    F --> G["Launch one persistent Builder"]
-    G --> H["Optional scoped exploration; no edits"]
-    H --> I["AWAITING_NAVIGATOR"]
-    I --> J["Execute in isolated Git worktree"]
-    J --> K["Independent validation and full diff"]
-    K --> L{"Navigator reviews evidence"}
-    L -->|"correction"| I
-    L -->|"route at compaction"| I
-    L -->|"approve"| M["Conflict check; apply base..final patch"]
-    L -->|"discard / take over"| N["Preserve or explicitly discard worktree"]
-    E --> O["Done"]
+    F --> G["启动单一持久施工员（ACP 会话）"]
+    G --> H["可选：只读范围核查（不改文件）"]
+    H --> I["AWAITING_NAVIGATOR（等待指令）"]
+    I --> J["在独立 Git worktree 中编码"]
+    J --> K["独立执行验证命令 + 生成完整 Diff"]
+    K --> L{"领航员按证据验收"}
+    L -->|"需要返工修正"| I
+    L -->|"压缩点切换模型/力度"| I
+    L -->|"验收通过"| M["冲突检查 + 应用 base..final 补丁"]
+    L -->|"放弃 / 接管"| N2["保留现场或显式清理 worktree"]
+    E --> O["完成"]
     M --> O
-    N --> O
+    N2 --> O
 ```
 
-### Persistent Builder state machine
+### 持久施工员状态机
 
 ```mermaid
 stateDiagram-v2
     [*] --> PLANNED
-    PLANNED --> AWAITING_NAVIGATOR: launch (explore off)
-    PLANNED --> EXPLORING: launch (plan.explore)
-    EXPLORING --> AWAITING_NAVIGATOR: exploration reply captured
-    AWAITING_NAVIGATOR --> EXECUTING: execute delta
-    AWAITING_NAVIGATOR --> AWAITING_NAVIGATOR: route at compaction
+    PLANNED --> AWAITING_NAVIGATOR: launch（默认关闭探索）
+    PLANNED --> EXPLORING: launch（开启 plan.explore）
+    EXPLORING --> AWAITING_NAVIGATOR: 记录探索回复
+    AWAITING_NAVIGATOR --> EXECUTING: 发送 execute 增量指令
+    AWAITING_NAVIGATOR --> AWAITING_NAVIGATOR: 压缩点 route 切换模型
     EXECUTING --> VALIDATING
-    EXECUTING --> FAILED: process error
+    EXECUTING --> FAILED: 进程异常
     EXECUTING --> CANCELLED: cancel
-    VALIDATING --> READY_FOR_REVIEW: all checks pass
-    VALIDATING --> VALIDATION_FAILED: command failed
-    VALIDATION_FAILED --> EXECUTING: correction delta
-    READY_FOR_REVIEW --> EXECUTING: correction delta
-    READY_FOR_REVIEW --> [*]: approve or discard
-    VALIDATION_FAILED --> [*]: discard or take over
-    FAILED --> [*]: preserve or discard
+    VALIDATING --> READY_FOR_REVIEW: 全部验证通过
+    VALIDATING --> VALIDATION_FAILED: 验证命令失败
+    VALIDATION_FAILED --> EXECUTING: 发送修正增量指令
+    READY_FOR_REVIEW --> EXECUTING: 发送补充修正指令
+    READY_FOR_REVIEW --> [*]: approve 或 discard
+    VALIDATION_FAILED --> [*]: discard 或人工接管
+    FAILED --> [*]: 保留现场或 discard
     CANCELLED --> [*]
 ```
 
-Builder exploration is opt-in (`prewalk_plan.py create --explore`); without it the run reaches `AWAITING_NAVIGATOR` immediately and the first `execute` prompt carries the full plan. A one-shot CLI resumed with `--session` preserves history but is not process persistence; such backends are marked `legacy` and must not claim the persistent contract.
+</details>
 
-## Install
+<details>
+<summary><strong>🛠️ 手动命令行完整操作流程（CLI Walkthrough）</strong></summary>
 
-Install the `prewalk/` directory for your harness:
+> 注意：运行目录（`--run-dir`）必须放在**源码仓库之外**，下面示例使用 `/tmp/prewalk-run` 与 `/path/to/repo`。
 
-- **Kimi Code:** `~/.agents/skills/prewalk/` or `<project>/.agents/skills/prewalk/`.
-- **Devin CLI / Desktop:** `%APPDATA%\devin\skills\prewalk\` (Windows), `~/.config/devin/skills/prewalk/` (macOS/Linux), or `<project>/.devin/skills/prewalk/`.
-- **Codex:** `~/.codex/skills/` or a project skill directory.
-- **Claude Code:** `~/.claude/skills/prewalk/` or `<project>/.claude/skills/prewalk/`.
-- **DSH:** load the core through its native profile/plugin mechanism; do not assume automatic Agent Skills discovery.
-- **Other harnesses:** add a thin shim using the normalized contract in [`prewalk/adapters/README.md`](prewalk/adapters/README.md).
-
-Requirements:
-
-- Python 3.11+ and Git. If Windows has no `python3` command, use `python` or `py` instead.
-- A ready Builder backend when delegating. There is no mandatory `doctor → setup → test` wizard.
-- For the verified persistent paths, Kimi Code CLI with Desktop OAuth (`kimi-sub`) or Devin CLI with `devin auth login` (`devin-sub`, e.g. Gemini 4 Neon Navigator + SWE-2 / SWE-2 Flash Builder). Legacy adapters have their own requirements documented under `prewalk/adapters/`.
-
-Run read-only model discovery first:
+#### 1. 查看可用模型（只读）
 
 ```sh
 python3 prewalk/scripts/prewalk.py models --navigator-host devin
 ```
 
-Example output:
+示例输出：
 
 ```text
 kimi-sub (persistent): models=kimi-code/kimi-for-coding, kimi-code/k3-256k; default=kimi-code/kimi-for-coding/low; efforts=low, high, max
 devin-sub (persistent): models=swe-2-high, swe-2-flash-medium; default=swe-2-high/medium; efforts=medium, high, max
 ```
 
-Navigator defaults to the **current session's model and effective effort**. Builder is chosen from the available models, with `medium` when supported or the backend's documented default. No configuration file is required; a ready saved configuration may supply a Builder default.
-
-## Quick start
-
-Use a run directory **outside** the source worktree. The example uses `/tmp/prewalk-run` and `/path/to/repo`.
-
-### 1. Optional: generate one deterministic index
+#### 2. 可选：生成确定性代码索引与按需查询
 
 ```sh
 python3 prewalk/scripts/prewalk_explore.py \
@@ -110,18 +253,13 @@ python3 prewalk/scripts/prewalk_explore.py \
   --run-dir /tmp/prewalk-run \
   --scope src/ \
   --entry RelevantSymbol
-```
 
-This writes `exploration-index.json` and a small `nav-digest.json`. Navigator reads the digest for classification; the full index is queried later as needed, without returning code snippets:
-
-```sh
+# 按符号查询（只返回路径、行号、关系，不倾倒大段源码）
 python3 prewalk/scripts/prewalk_explore.py query \
   --run-dir /tmp/prewalk-run --symbol RelevantSymbol
 ```
 
-### 2. Create the plan
-
-For a mechanical, verifiable task:
+#### 3. 创建计划（`plan.json`）
 
 ```sh
 python3 prewalk/scripts/prewalk_plan.py create \
@@ -137,30 +275,20 @@ python3 prewalk/scripts/prewalk_plan.py create \
   --effort low
 ```
 
-Add `--explore` only if the Builder should run a scoped exploration turn before executing; its reply is stored in `turn-001-reply.md` and `CONTRADICTION:` lines are recorded in state.
-
-Modes:
-
-- `brief_only`: no Navigator code edit; L0 is captured automatically at launch.
-- `sample_guided`: Navigator makes one coherent L1 sample edit before launch.
-- `navigator_only`: Navigator completes the work directly; do not launch Builder.
-
-For `sample_guided`, capture the baseline and the sample:
+如果是 `sample_guided` 模式，需在启动前先采集基线 `L0` 和样板改动 `L1`：
 
 ```sh
 python3 prewalk/scripts/prewalk_layers.py snapshot \
   --run-dir /tmp/prewalk-run --handoff-id demo \
   --cwd /path/to/repo --layer L0 --message "inherited baseline"
 
-# Navigator makes exactly one coherent sample edit, then:
+# 领航员完成 1 个连贯的样板修改后：
 python3 prewalk/scripts/prewalk_layers.py snapshot \
   --run-dir /tmp/prewalk-run --handoff-id demo \
   --cwd /path/to/repo --layer L1 --message "Navigator sample edit"
 ```
 
-The complete `first-edit.patch` is preserved. `sample_guided` cannot launch without L1.
-
-### 3. Launch and wait for the live handoff point
+#### 4. 启动持久施工员并下发执行
 
 ```sh
 python3 prewalk/scripts/prewalk_builder.py launch \
@@ -168,50 +296,24 @@ python3 prewalk/scripts/prewalk_builder.py launch \
   --plan /tmp/prewalk-run/plan.json \
   --backend kimi-sub
 
-python3 prewalk/scripts/prewalk_builder.py status --run-dir /tmp/prewalk-run
-```
-
-Wait until status is `AWAITING_NAVIGATOR`, then send a short execute delta. `--wait` blocks until the run is idle again and prints the compact summary:
-
-```sh
 python3 prewalk/scripts/prewalk_builder.py execute \
   --run-dir /tmp/prewalk-run \
   --text "Implement the approved plan within the declared scope" --wait
 ```
 
-`--wait` (default 3000 s, adjustable with `--timeout`) is also available on `approve`, `discard`, and `cancel`; if it returns `"idle": false`, re-run it or inspect with `status` (`--full` for the complete state). The compact summary reports `idle`, `terminal`, `execution_count`, `handled_command_seq`, `has_diff`, `changed_files` (count), `changed_paths` (first 10), validation records, and the `savings` block.
-
-The supervisor creates a separate worktree based on L1 when present, otherwise L0. The original HEAD, index, and worktree remain untouched.
-
-### 4. Review evidence and decide
+#### 5. 验收、合并、返工或切换模型
 
 ```sh
+# 查看验收摘要（结合 builder-review.patch、builder-review.json、validation/）
 python3 prewalk/scripts/prewalk_builder.py review --run-dir /tmp/prewalk-run
-```
 
-Inspect:
-
-- `builder-review.patch` and `builder-review.json`;
-- `validation/` command records, exit codes, stdout, and stderr;
-- actual ACP configuration and usage evidence when available.
-
-Approve or explicitly discard:
-
-```sh
+# 确认无误后应用回原工作区
 python3 prewalk/scripts/prewalk_builder.py approve --run-dir /tmp/prewalk-run --wait
 
-# Or, after a deliberate decision:
+# 如需显式放弃本次改动
 python3 prewalk/scripts/prewalk_builder.py discard --run-dir /tmp/prewalk-run --wait
 
-# Stop a stuck run while preserving the worktree:
-python3 prewalk/scripts/prewalk_builder.py cancel --run-dir /tmp/prewalk-run --wait
-```
-
-Approval checks the patch for conflicts before applying it to the original worktree. Failure does not silently merge or delete the failed layer.
-
-For a correction, send another `execute` delta to the same live Builder. For a model/effort change at a real compaction point:
-
-```sh
+# 如需在真实压缩点（compaction）切换同会话模型/力度（保持同一 PID/Session）
 python3 prewalk/scripts/prewalk_builder.py route \
   --run-dir /tmp/prewalk-run \
   --model kimi-code/k3-256k \
@@ -220,92 +322,9 @@ python3 prewalk/scripts/prewalk_builder.py route \
   --compaction-id compact-1
 ```
 
-Routing keeps the same ACP session and PID and writes `continuation-compact-1.json` plus `routes.jsonl`. It is not a hidden cold start.
+#### 6. 可选：配置自定义单价表以生成省钱报告
 
-## Feature guide
-
-### Navigator-only planning and navigation
-
-- Three delegation modes: `brief_only`, `sample_guided`, and `navigator_only`.
-- Git/ripgrep-first exploration with targeted hunk reading.
-- One optional deterministic index containing paths, lines, symbols, relations, and notes, not code dumps.
-- Separate `nav-digest.json` for inexpensive classification: counts, risks, candidate L1, tests, and uncertainty.
-- No Builder process or model call is used to solve Navigator's classification problem.
-- No LSP is required. Serena and MCP language servers are optional alternatives for more precise references.
-
-### Persistent execution and cache efficiency
-
-- One long-lived ACP process/session from launch through validation.
-- Live `AWAITING_NAVIGATOR`, not a new process or one-shot resume.
-- Every prompt opens with only `PREWALK_PHASE: <phase>` and `HANDOFF_ID: <id>` header lines. The first `EXECUTE` prompt embeds the full plan; follow-up prompts are delta-only and never repeat `GOAL:`.
-- Activity-based idle timeout (`PREWALK_BUILDER_IDLE_TIMEOUT`, default 1800 s) resets on every streamed update; `session/cancel` plus `PREWALK_CANCEL_GRACE` (default 15 s) ends a run as `cancelled` with the worktree preserved.
-- Content hashes for plan, index, review patches, and continuations; identical content is not rebuilt or rewritten, and volatile timestamps are excluded.
-- Append-only execute deltas and command history (`commands.jsonl`); no repeated full plan on resume. Replies are captured per turn in `turn-NNN-reply.md`, and `NOTE:`/`CONTRADICTION:` endings are parsed into state.
-- `execution_count`, `cold_starts`, `route_count`, prompt/delta sizes, and rework/failure signatures are recorded.
-- No synthetic keepalive prompts and no forced compaction. Provider cache TTL still applies.
-
-### Pure-Git isolation and complete diffs
-
-- **L0:** inherited worktree before Navigator edits, including pre-existing dirty changes.
-- **L1:** optional Navigator sample, required only for `sample_guided`.
-- **L2-<n>:** Builder progress and final checkpoints; a batch may contain multiple steps, and correctness is based on complete captured changes rather than layer count.
-- Separate Builder worktree; Navigator and Builder never edit concurrently.
-- Failed layers remain available for diagnosis, salvage, takeover, or explicit discard.
-- Approval uses the L1 base when present, otherwise L0, then applies `base..final` only after a conflict check.
-- Real HEAD, branch, index, and original worktree are not modified during execution.
-
-### Evidence-only acceptance
-
-- Independent validation commands run by the supervisor, with command, cwd, exit code, timestamps, and raw output paths.
-- Navigator reads actual patches and validation evidence, not Builder summaries or `CHANGED`/`VALIDATION` claims.
-- No diff or no verification means no approval, even if Builder says everything passed.
-- `READY_FOR_REVIEW` is required before `approve`; failed validation blocks merge.
-- Merge conflicts preserve both the failed layer and the independently changed source.
-
-### Model registry and preflight
-
-| Backend | Mode | Default and alternate models | Effort | Validation status |
-| --- | --- | --- | --- | --- |
-| `kimi-sub` | Persistent ACP | `kimi-code/kimi-for-coding`, `kimi-code/k3-256k` | `low`, `high`, `max`; default `low` | ACP and Desktop OAuth live-verified |
-| `devin-sub` | Persistent ACP | `swe-2-high`, `swe-2-flash-medium` | `medium`, `high`, `max`; default `medium` | ACP and Devin OAuth live-verified |
-| `claude-code-sub` | Legacy | `sonnet`, `haiku` | `low` through `max`, default `medium` | Fixture-tested argv/env; not live-run |
-| `codex-sub` | Legacy | `gpt-6-luna`, `gpt-6.1-terra` | `low` through `max`, default `high` | Fixture-tested; effort key and Luna availability unverified |
-| `codex-deepseek` | Legacy, explicit only | `deepseek-flash` | `low`, `medium`, `high` | Optional host-specific manager |
-| `opencode-api`, `pi-api` | Stub | DeepSeek | — | Registry entries only; launch not implemented |
-| `mock` | Hidden test backend | Mock models | Mock only | Used by the offline test suite |
-
-Additional rules:
-
-- Track A automatic recommendations require subscription billing, not an API-key login.
-- Blocked as Builder: Claude `best`, `fable`, `opus*`, `opusplan`, `default`; Codex Sol/Astra; Kimi `kimi-for-coding-highspeed`; Devin `neon`, `argon`, `carbon`, `hydrogen`, `opus`, `fable`, `sol`, `astra`, `fusion`, `adaptive`, `lightning`, `pro`, `ultra`.
-- Unsupported effort maps only downward. A request below the backend minimum is rejected; it never rounds up.
-- Model/effort selection is validated at launch. Configuration alone is not proof of effective routing.
-
-### Compaction-time routing and cost observability
-
-- Ordinary compile/test failures stay with the same Builder; effort is not raised on the first failure.
-- Repeated equivalent failures can produce `upgrade_builder_at_compaction` as a recommendation.
-- Mechanical work may upgrade Builder at natural compaction; requirement, architecture, scope, or L1-direction decisions return to Navigator.
-- Continuations contain only goal, constraints, Git refs/diffs, remaining work, failed commands, decisions, and permission boundary, never a full transcript.
-- `routes.jsonl` records from/to model and effort, reason, compaction id, and same-PID/session evidence.
-- `usage.json` separates Builder usage from Navigator `not_collected`; missing usage is `unavailable` or `not_collected`, never zero.
-- Cost is assessed per accepted task, including rework and final review quality, not just model unit price.
-
-### Per-run savings estimate (optional)
-
-Savings reporting is **opt-in (off by default)** because displaying savings adds a small Navigator token cost (extra stdout fields on `approve --wait` / `status`, an optional `record-usage` call on non-Kimi hosts, and reply formatting). Enable it per run with `prewalk_plan.py create --savings`, via `PREWALK_SAVINGS=1`, persistently via `prewalk.py setup --savings`, or on demand after any run with `prewalk_builder.py report --run-dir <run-dir>`.
-
-When enabled, on terminal status (`approved`, `discarded`, `failed`, `cancelled`, `merge_conflict`) the supervisor runs `prewalk_savings.py`, which writes `savings.json`/`savings.md`, stores a `savings` block in `state.json`, and appends one history line per run to `~/.prewalk/savings-history.jsonl`. A report failure is recorded in `savings.json` and never changes the run status.
-
-The estimate compares what the run cost against what the Navigator would have cost doing all the work:
-
-- `actual` = Navigator tokens @ Navigator price + Builder tokens @ Builder price
-- `baseline` = Navigator tokens @ Navigator price + Builder tokens @ Navigator price
-- `savings_pct` = `1 - actual / baseline`
-
-Builder and Navigator tokens are aggregated **per model** (a mid-run routed model is priced at its own price); the baseline prices all Builder tokens at the Navigator price. When Navigator usage is unavailable, a Builder-only figure `1 - builder_cost / (builder tokens @ navigator price)` is reported as an **upper bound**.
-
-Prices come from a user-maintained `~/.prewalk/prices.json` (or `$PREWALK_PRICES_PATH`), in USD per 1M tokens, with optional aliases:
+创建 `~/.prewalk/prices.json`（单位：美元 / 百万 Token）：
 
 ```json
 {
@@ -315,125 +334,85 @@ Prices come from a user-maintained `~/.prewalk/prices.json` (or `$PREWALK_PRICES
 }
 ```
 
-`prewalk_savings.py prices-template` prints a skeleton; `history` lists recorded runs. Navigator model resolution order: recorded `usage.json` models → Kimi wire records → `run.json` `navigator_model` (legacy) → `unpriced` with a "navigator model unknown" error. On Kimi, Navigator usage is discovered automatically from the session whose `wire.jsonl` references the run dir (zero or multiple matches → `unavailable`), filtered to the `[plan.created_at, ended_at]` window and `usageScope` of `turn`/absent. On other Navigator hosts, record usage before approving:
+非 Kimi 宿主在 `approve` 前可记录领航员用量：
 
 ```sh
 python3 prewalk/scripts/prewalk_builder.py record-usage \
   --run-dir /tmp/prewalk-run --input 12000 --output 800 --model nav/model
 ```
 
-The figure is an estimate, not measured savings: it assumes the Navigator would have used the same token counts and says so in every report.
+</details>
 
-### Environment, integrity, and secrets
+<details>
+<summary><strong>📁 运行目录产物与仓库结构速查</strong></summary>
 
-- Builder environments strip foreign API keys, auth tokens, base URLs, and model overrides while preserving Desktop OAuth configuration such as `KIMI_CODE_HOME`.
-- Environment removal is case-insensitive on Windows.
-- Executable path, size, and SHA256 are recorded and checked before execute and approval. This detects changes during the run; it does not claim vendor-signature verification.
-- ACP `configOptions.currentValue` records the model the CLI actually accepted, independently of requested or usage-reported models. Mismatches become warnings.
-- Prewalk config contains only backend/model/effort/concurrency and preferences, not credentials. POSIX config writes use mode `0600`; Windows does not provide POSIX permission semantics.
-- The run directory must be outside the source worktree, and the run directory is granted separately to the ACP session for patch/index access.
+### 运行目录（`<run-dir>`）产物说明
 
-### Legacy orchestration and runtime compatibility
-
-The repository still includes the earlier one-shot/adapter protocol for non-persistent hosts:
-
-- Harness-neutral adapters for Codex, Kimi, Claude Code, DSH, and a normalized generic shim.
-- Resumable sessions with expected-session validation and legacy phase markers: `DEEPSEEK_EXECUTE`, `DEEPSEEK_RESUME`, `LUNA_EXECUTE`, and `SOL_REVIEW`.
-- `prewalk_async.py` detached supervision, incremental status, steer, cancel, retry, rate-limit waiting, and concurrency control.
-- Pure-Git layer reviews with `review.md`, `review.json`, and `review-L0-final.patch`.
-- `prewalk_runtime.py inspect` for session identity, final-message extraction, and cumulative schema_version 2 usage.
-- Separate model-call and Builder-turn accounting, per-turn aggregates, cache ratios, and cost status/scope where exposed. Client-side cost estimates are not invoices and cumulative estimates are not summed.
-- Windows process-group handling, native PID liveness, file locks, and bounded retries for transient state-file sharing violations.
-
-Legacy compatibility does not make one-shot session resume equivalent to a live persistent Builder. See [`prewalk/references/async-mode.md`](prewalk/references/async-mode.md), [`prewalk/references/session-continuity.md`](prewalk/references/session-continuity.md), and the adapter documents.
-
-## Run directory reference
-
-| Artifact | Purpose |
+| 文件 / 目录 | 说明 |
 | --- | --- |
-| `plan.json` | Validated mode, goal, scope, acceptance, model/effort, and validation commands |
-| `exploration-index.json` | Optional full deterministic navigation index for on-demand queries |
-| `nav-digest.json` | Small classification view for Navigator |
-| `first-edit.patch` | Complete L0..L1 patch when L1 exists |
-| `layers.json` | L0, optional L1, L2 checkpoints and snapshot errors |
-| `state.json` | Phase, PID/session, worktree, model/integrity evidence, counts, and errors |
-| `commands.jsonl` | Append-only execute/route/approve/discard commands |
-| `builder-events.jsonl`, `builder.err` | Native ACP events and stderr |
-| `turn-NNN-reply.md` | Captured Builder reply text per turn |
-| `builder-review.patch`, `builder-review.json` | Actual base..final diff, content hash, changed paths, and validation summary |
-| `validation/` | Independent command records, stdout, and stderr |
-| `navigator-calls.jsonl` | Navigator-side CLI invocations for orchestration cost |
-| `usage.json` | Builder usage plus Navigator `not_collected` or recorded totals/models |
-| `builder-usage.json` | Cumulative Kimi wire usage when available |
-| `savings.json`, `savings.md` | Per-run savings estimate; `savings-history.jsonl` lives under `~/.prewalk/` |
-| `routes.jsonl` | Launch and compaction-routing evidence |
-| `continuation-<id>.json` | Compact routing state, never a transcript |
-| `progress.jsonl` | Bounded machine events read by sequence |
-| `mock-session.json` | Test-only ACP mock evidence |
+| `plan.json` | 经校验的模式、目标、范围、验收标准、模型/力度与验证命令 |
+| `exploration-index.json` / `nav-digest.json` | 可选确定性导航索引与精简分类摘要 |
+| `first-edit.patch` | `sample_guided` 模式下的完整 L0..L1 样板补丁 |
+| `layers.json` | L0、L1、L2 检查点及快照状态 |
+| `state.json` | 当前阶段、PID/Session、worktree、完整性与模型校验状态 |
+| `commands.jsonl` | 追加写入的 execute / route / approve / discard 命令流 |
+| `builder-events.jsonl`、`builder.err` | 原生 ACP 事件流与标准错误输出 |
+| `turn-NNN-reply.md` | 每轮施工员回复文本 |
+| `builder-review.patch`、`builder-review.json` | 实际 `base..final` 完整补丁、内容哈希、改动路径与验证摘要 |
+| `validation/` | 独立验证命令的退出码、stdout 与 stderr 原始记录 |
+| `usage.json` / `builder-usage.json` | 施工员与领航员 Token 用量记录（无数据时标 `unavailable` / `not_collected`，绝不伪造 0） |
+| `savings.json`、`savings.md` | 可选省钱估算报告（历史记录保存在 `~/.prewalk/savings-history.jsonl`） |
+| `routes.jsonl`、`continuation-<id>.json` | 压缩点路由记录与精简续接状态（非全量聊天记录） |
+| `progress.jsonl` | 按序读取的机器进度事件 |
 
-## Validation and development
-
-Run the full suite:
-
-```sh
-python3 -m unittest discover -s prewalk/tests
-```
-
-Current evidence:
-
-- **222 tests pass**, with one POSIX-only process-group test skipped on Windows.
-- Real Kimi ACP verification used exactly two prompts on one PID/session: complete L1 preservation, exact Builder output, only `hello.txt` changed, independent validation passed, approval applied, and HEAD/index unchanged.
-- Additional checks cover unchanged-content writes, stable prefixes, environment sanitization, executable changes, model mismatches, failed validation, crashes, batched snapshots, and merge conflicts.
-
-Validation status is backend-specific. These results do not mean every adapter or feature has been live-tested.
-
-## Compatibility and limitations
-
-- **Kimi ACP (`kimi-sub`) and Devin ACP (`devin-sub`) are the verified persistent backends.** Other backends are `legacy` unless they implement the same live-session contract.
-- `opencode-api` and `pi-api` are registry stubs, not launch-ready.
-- Claude/Codex subscription argv/env behavior is fixture-tested; exact live flags, plan quotas, and Codex effort configuration are not universally verified.
-- Cache hits and savings are provider- and TTL-dependent. Prewalk records evidence rather than claiming a fixed improvement.
-- Compaction routing currently combines Navigator commands with deterministic failure evidence; it is not an autonomous general-purpose classifier.
-- DSH is fixture-tested only and uses its native plugin mechanism.
-- Core needs no vendor manager, but the optional `codex-deepseek-subagent` remains available for its host-specific Codex/DeepSeek surface.
-
-## Repository layout
+### 仓库目录结构
 
 ```text
 prewalk/
-  SKILL.md                         # Orchestration instructions
-  adapters/                        # Host-specific launch/resume/usage contracts
-  references/
-    builder-fusion.md              # Full persistent protocol
-    backends.md                    # Backend registry and validation status
-    legacy-oneshot.md              # Non-persistent adapter setup, Phase B, and review
-    async-mode.md                  # Legacy detached supervisor
-    handoff-format.md              # Legacy handoff format
-    progress-format.md             # Machine progress records
-    session-continuity.md          # Legacy session boundaries
-  scripts/
-    prewalk.py                     # models, doctor, setup, optional self-test
-    prewalk_explore.py             # Deterministic index and Navigator digest
-    prewalk_plan.py                # Plan creation and validation
-    prewalk_builder.py             # Persistent supervisor, validation, review, approval
-    prewalk_hash.py                # Content fingerprints and change-only writes
-    prewalk_layers.py              # Pure-Git checkpoints
-    prewalk_async.py               # Legacy detached supervisor
-    prewalk_runtime.py             # Legacy session/final-message/usage inspection
-    prewalk_prefs.py               # Model/effort preferences
-    prewalk_savings.py             # Per-run savings estimate, prices, history
-    prewalk_config.py              # Non-secret saved configuration
-    persistent_backends/           # ACP JSON-RPC and persistent mock
-    builder_backends/              # Backend registry and legacy adapters
-  tests/                           # Unit and end-to-end offline suites
-codex-deepseek-subagent/          # Optional host-specific Codex manager
+  VERSION                          # 当前版本号 (1.0.0)
+  SKILL.md                         # Agent 读取的核心编排指令（保持精简英文以节省 Token）
+  adapters/                        # 各宿主工具适配器（Kimi、Devin、Claude Code、Codex、DSH、通用协议）
+  references/                      # 持久协议、后端注册表、传统单次模式等详细规范
+  scripts/                         # Python 标准库实现的 CLI 与持久监督进程（零外部依赖）
+  tests/                           # 完整离线单元与端到端测试套件（233 项测试）
+codex-deepseek-subagent/           # 可选：Codex + DeepSeek 专用管理器（21 项测试）
+README.md                          # 中文用户指南（本文件）
+README.en.md                       # 英文完整文档
+CHANGELOG.md                       # 版本更新日志
+LICENSE                            # 商业许可声明
 ```
 
-## Protocol references
+</details>
 
-- [Persistent Builder design](prewalk/references/builder-fusion.md)
-- [Backend registry and validation status](prewalk/references/backends.md)
-- [Legacy one-shot protocol](prewalk/references/legacy-oneshot.md)
-- [Legacy async mode](prewalk/references/async-mode.md)
-- [Session continuity](prewalk/references/session-continuity.md)
-- [Adapter contract and generic shim](prewalk/adapters/README.md)
+<details>
+<summary><strong>🧪 测试验证与协议文档链接</strong></summary>
+
+### 运行本地测试
+
+```sh
+python3 -m unittest discover -s prewalk/tests
+python3 -m unittest discover -s codex-deepseek-subagent/tests
+```
+
+当前发布版本（`v1.0.0`）验证结果：
+
+- **`prewalk/tests`：233 项测试全部通过**（Windows 下自动跳过 1 项 POSIX 进程组测试）。
+- **`codex-deepseek-subagent/tests`：21 项测试全部通过**。
+- **真实在线实测**：Kimi ACP (`kimi-sub`) 与 Devin ACP (`devin-sub`) 均已通过完整持久会话、隔离 worktree 执行、独立测试验证、用量采集与安全合并实测。
+
+### 详细技术规范
+
+- [持久施工员协议设计 (builder-fusion.md)](prewalk/references/builder-fusion.md)
+- [后端注册表与验证状态 (backends.md)](prewalk/references/backends.md)
+- [传统单次模式协议 (legacy-oneshot.md)](prewalk/references/legacy-oneshot.md)
+- [异步监控模式 (async-mode.md)](prewalk/references/async-mode.md)
+- [会话连续性规范 (session-continuity.md)](prewalk/references/session-continuity.md)
+- [宿主适配器规范与通用接入 (adapters/README.md)](prewalk/adapters/README.md)
+
+</details>
+
+---
+
+## 商业许可
+
+本项目为**专有商业软件**，不再以开源协议发布。未经著作权人书面授权或有效商业许可协议，不得复制、修改、再分发或用于商业发行。详见 [`LICENSE`](LICENSE)。
