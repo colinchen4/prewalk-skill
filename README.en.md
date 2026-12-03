@@ -29,7 +29,13 @@ You **do not** need to memorize CLI commands. Once installed, just talk to your 
 
 ### Step 1: Install the Skill
 
-Download the `v1.1.0` archive from [Releases](https://github.com/colinchen4/prewalk-skill/releases/latest) (`Source code (zip)` or standalone release archive), extract it, and copy the `prewalk/` folder into your AI tool's skills directory:
+Recommended: install with the skills CLI:
+
+```sh
+npx skills add colinchen4/prewalk-skill
+```
+
+Alternatively, download the `v1.1.0` archive from [Releases](https://github.com/colinchen4/prewalk-skill/releases/latest) (`Source code (zip)` or standalone release archive), extract it, and copy the `prewalk/` folder into your AI tool's skills directory:
 
 | Tool | Global Install (all projects) | Project-Only Install |
 | --- | --- | --- |
@@ -359,4 +365,4 @@ Protocol references:
 
 ## License
 
-Prewalk is **proprietary commercial software** and is **not** open-source. All rights reserved. See [`LICENSE`](LICENSE) for details.
+Prewalk is open source under the **MIT License**. See [`LICENSE`](LICENSE) for details.

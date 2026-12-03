@@ -1,6 +1,6 @@
 # Prewalk
 
-**简体中文** | [English](README.en.md) | [更新日志 (Changelog)](CHANGELOG.md) | [商业许可 (License)](LICENSE)
+**简体中文** | [English](README.en.md) | [更新日志 (Changelog)](CHANGELOG.md) | [开源协议 (License)](LICENSE)
 
 > **让强模型负责思考和验收，让快/省模型负责写代码和跑测试——更省额度，也不怕改坏你的项目。**
 >
@@ -31,7 +31,13 @@
 
 ### 第 1 步：安装 Skill
 
-从 [Releases 页面](https://github.com/colinchen4/prewalk-skill/releases/latest) 下载 `v1.1.0` 压缩包（`Source code (zip)` 或独立发布包），解压后将其中的 `prewalk/` 文件夹放到你正在用的 AI 编程工具对应的目录里：
+推荐使用 skills CLI 一键安装：
+
+```sh
+npx skills add colinchen4/prewalk-skill
+```
+
+也可以从 [Releases 页面](https://github.com/colinchen4/prewalk-skill/releases/latest) 下载 `v1.1.0` 压缩包（`Source code (zip)` 或独立发布包），解压后将其中的 `prewalk/` 文件夹放到你正在用的 AI 编程工具对应的目录里：
 
 | 你使用的工具 | 全局安装目录（所有项目可用） | 仅当前项目可用 |
 | --- | --- | --- |
@@ -414,6 +420,6 @@ python3 -m unittest discover -s codex-deepseek-subagent/tests
 
 ---
 
-## 商业许可
+## 开源协议
 
-本项目为**专有商业软件**，不再以开源协议发布。未经著作权人书面授权或有效商业许可协议，不得复制、修改、再分发或用于商业发行。详见 [`LICENSE`](LICENSE)。
+本项目以 **MIT 协议**开源。详见 [`LICENSE`](LICENSE)。

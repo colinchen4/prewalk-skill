@@ -1,5 +1,9 @@
 # Changelog / 更新日志
 
+## [Unreleased]
+
+- Relicensed to MIT and listed for skills.sh (`npx skills add colinchen4/prewalk-skill`).
+
 ## [v1.1.0] - 2026-11-28
 
 新增 Devin `swe-2.1` 模型支持、Antigravity 宿主自动识别与通用持久 ACP 施工员后端 / Adds Devin `swe-2.1` Builder support, Antigravity Navigator host auto-detection, and a generic persistent ACP Builder backend.
