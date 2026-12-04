@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Prewalk savings dashboard</title>
+<style>
+body { font-family: -apple-system, "Segoe UI", Roboto, sans-serif; max-width: 960px; margin: 32px auto; padding: 0 20px; color: #1a1a1a; }
+h1 { font-size: 26px; margin-bottom: 4px; }
+.sub { color: #666; margin-top: 0; }
+.cards { display: flex; gap: 16px; margin: 20px 0; flex-wrap: wrap; }
+.card { flex: 1; min-width: 180px; border: 1px solid #ddd; border-radius: 10px; padding: 16px; }
+.card .big { font-size: 28px; font-weight: 700; }
+.card .lbl { color: #666; font-size: 13px; }
+table { border-collapse: collapse; width: 100%; margin-top: 8px; }
+th, td { border-bottom: 1px solid #e5e5e5; padding: 8px 6px; text-align: left; font-size: 14px; vertical-align: top; }
+th { color: #666; font-weight: 600; }
+.saved { font-weight: 700; color: #0a7a2f; }
+.note { color: #888; font-size: 12px; }
+.task { max-width: 280px; }
+.sample { background: #fff3cd; border: 1px solid #e0c36a; padding: 10px 14px; border-radius: 8px; }
+.warn { color: #8a5a00; }
+.legend { color: #666; font-size: 13px; }
+.sw { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: middle; }
+.sw.base { background: #c9d6e8; } .sw.actual { background: #2f7d4f; }
+.bar-base { fill: #c9d6e8; } .bar-actual { fill: #2f7d4f; }
+.chart { width: 100%; height: auto; }
+.cl { font-size: 12px; fill: #333; } .cv { font-size: 12px; fill: #666; }
+footer { color: #888; font-size: 12px; margin-top: 28px; border-top: 1px solid #eee; padding-top: 12px; }
+</style>
+</head>
+<body>
+<h1>Prewalk savings</h1>
+<p class="sub">Navigator plans and reviews, Builder implements — what did it actually save?</p>
+<p class='sample'>SAMPLE DATA — illustrative runs built from the repo's own savings-test prices. Replace with real run data before publishing any number.</p>
+
+<div class="cards">
+<div class="card"><div class="big">$8.58</div><div class="lbl">total saved across 3 priced run(s)</div></div>
+<div class="card"><div class="big">82.7%</div><div class="lbl">weighted savings vs all-Navigator baseline</div></div>
+<div class="card"><div class="big">$10.37</div><div class="lbl">baseline total &nbsp;→&nbsp; $1.80 actual</div></div>
+<div class="card"><div class="big">892,500</div><div class="lbl">tokens offloaded from the strong model — saved from the Navigator, consumed by the Builder (one count, both framings)</div></div>
+<div class="card"><div class="big">76,400</div><div class="lbl">strong model (Navigator) tokens actually used</div></div>
+<div class="card"><div class="big">~4,000 tok</div><div class="lbl">skill load (SKILL.md) per run — already inside the Navigator total above, shown for transparency, not deducted twice</div></div>
+</div>
+<h2>Baseline vs actual cost per run</h2><p class='legend'><span class='sw base'></span> all-Navigator baseline &nbsp; <span class='sw actual'></span> actual (Navigator + Builder)</p><svg viewBox='0 0 860 192' class='chart'><text x='0' y='21' class='cl'>sample-1: add edge-case unit tests for</text><rect x='180' y='10' width='7' height='14' class='bar-base'/><rect x='180' y='28' width='2' height='14' class='bar-actual'/><text x='193' y='21' class='cv'>$0.0835</text><text x='188' y='39' class='cv'>$0.0232</text><text x='0' y='73' class='cl'>sample-2: migrate handlers to the new </text><rect x='180' y='62' width='303' height='14' class='bar-base'/><rect x='180' y='80' width='54' height='14' class='bar-actual'/><text x='489' y='73' class='cv'>$3.62</text><text x='240' y='91' class='cv'>$0.6424</text><text x='0' y='125' class='cl'>sample-3: extend validation pattern ac</text><rect x='180' y='114' width='560' height='14' class='bar-base'/><rect x='180' y='132' width='95' height='14' class='bar-actual'/><text x='746' y='125' class='cv'>$6.67</text><text x='281' y='143' class='cv'>$1.13</text></svg>
+<h2>Runs</h2>
+<table>
+<tr><th>Date</th><th>Task</th><th>Navigator</th><th>Builder</th><th>Baseline</th><th>Actual</th><th>Saved</th><th>%</th></tr>
+<tr><td>2026-12-01</td><td class='task'>sample-1: add edge-case unit tests for services/</td><td>nav/m<br>1,700 tok</td><td>b/m<br>6,500 tok</td><td>$0.0835</td><td>$0.0232</td><td class='saved'>$0.0603</td><td class='saved'>72.2%</td></tr><tr><td>2026-12-02</td><td class='task'>sample-2: migrate handlers to the new error pattern</td><td>nav/m<br>28,200 tok</td><td>b/m<br>300,000 tok</td><td>$3.62</td><td>$0.6424</td><td class='saved'>$2.97</td><td class='saved'>82.2%</td></tr><tr><td>2026-12-03</td><td class='task'>sample-3: extend validation pattern across 15 endpoints</td><td>nav/m<br>46,500 tok</td><td>b/m<br>586,000 tok</td><td>$6.67</td><td>$1.13</td><td class='saved'>$5.54</td><td class='saved'>83.1%</td></tr>
+</table>
+<footer>
+Baseline = Navigator cost + Builder tokens repriced at Navigator rates.
+Prices come from ~/.prewalk/prices.json as of its modification time; this is a
+client-side estimate, not an invoice. Unpriced runs show tokens only.
+</footer>
+</body>
+</html>
