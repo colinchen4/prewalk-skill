@@ -1,0 +1,1 @@
+{"command":"pytest tests/test_ota.py -q","cwd":"/tmp/prewalk-runs/demo-ota-retry/worktree","ended_at":"2026-12-04T01:45:52Z","exit_code":0,"started_at":"2026-12-04T01:45:10Z","stderr":"","stdout":"14 passed in 41.2s"}

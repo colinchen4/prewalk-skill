@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+
+<title>Prewalk Builder progress — sample: add retry with backoff to the OTA upload path</title>
+<style>
+body { font-family: -apple-system, "Segoe UI", Roboto, sans-serif; max-width: 960px; margin: 32px auto; padding: 0 20px; color: #1a1a1a; }
+h1 { font-size: 24px; margin-bottom: 4px; }
+h2 { font-size: 18px; margin-top: 28px; }
+.sub { color: #666; margin-top: 0; }
+.badge { display: inline-block; padding: 4px 12px; border-radius: 20px; font-weight: 700; font-size: 14px; }
+.badge.working { background: #dbeafe; color: #1d4ed8; }
+.badge.idle { background: #fef3c7; color: #92400e; }
+.badge.done { background: #dcfce7; color: #166534; }
+.stuck { background: #fee2e2; border: 1px solid #ef4444; padding: 14px 16px; border-radius: 10px; margin: 16px 0; font-size: 15px; }
+.supwarn { background: #ffedd5; border: 1px solid #f97316; padding: 10px 14px; border-radius: 8px; margin: 12px 0; }
+.supok { color: #166534; font-size: 13px; }
+.sample { background: #fff3cd; border: 1px solid #e0c36a; padding: 10px 14px; border-radius: 8px; }
+.warn { color: #8a5a00; }
+table { border-collapse: collapse; width: 100%; margin-top: 8px; }
+th, td { border-bottom: 1px solid #e5e5e5; padding: 8px 6px; text-align: left; font-size: 14px; vertical-align: top; }
+th { color: #666; font-weight: 600; }
+td code { font-size: 13px; }
+.note { color: #888; font-size: 12px; }
+.pass { color: #0a7a2f; font-weight: 700; }
+.fail { color: #b91c1c; font-weight: 700; }
+footer { color: #888; font-size: 12px; margin-top: 28px; border-top: 1px solid #eee; padding-top: 12px; }
+</style>
+</head>
+<body>
+<h1>Builder progress</h1>
+<p class="sub">sample: add retry with backoff to the OTA upload path</p>
+<p class='sample'>SAMPLE DATA — a synthetic mid-run directory. updated_at is shifted to 12 minutes ago so the stuck banner shows. Replace with a real run directory before acting on anything here.</p>
+
+<p><span class='badge working'>WORKING</span></p>
+<div class='stuck'><strong>⚠ Possibly stuck</strong> — no state update for 12 min 0 s while the run is still working (threshold 10 min). This is a signal, not proof: a long model call looks the same as a wedged Builder. Check the event tail below and the Builder session before killing anything.</div>
+<div class='supwarn'><strong>⚠ Supervisor not running</strong> — supervisor_pid 999999 from state.json does not exist, but the run is not terminal. The supervisor may have died; the Builder session state is whatever state.json last recorded.</div>
+<table>
+<tr><th>Status</th><td>working &nbsp;·&nbsp; phase EXECUTE</td></tr>
+<tr><th>Backend / model / effort</th><td>kimi-sub &nbsp;·&nbsp; kimi-code/k3-256k &nbsp;·&nbsp; low</td></tr>
+<tr><th>Last state update</th><td>2026-12-04T02:36:49.731951+00:00 (12 min 0 s ago)</td></tr>
+<tr><th>Execution count</th><td>3 &nbsp;·&nbsp; turns 5 &nbsp;·&nbsp; cold starts 0</td></tr>
+<tr><th>Commands</th><td>handled 4 of 5 queued &nbsp;·&nbsp; idle rule: status waiting/terminal and handled ≥ queued → <strong>not idle</strong></td></tr>
+<tr><th>Model status</th><td>verified</td></tr>
+<tr><th>Route recommendation</th><td>keep current model and effort</td></tr>
+<tr><th>Error</th><td>none recorded</td></tr>
+<tr><th>Builder note</th><td>Validation passed on retry; continuing implementation.</td></tr>
+<tr><th>Worktrees</th><td>source <code>/tmp/demo-app</code><br>builder <code>/tmp/prewalk-runs/demo-ota-retry/worktree</code><br>base L0 <code>9f31c2a7b4e8</code></td></tr>
+
+</table>
+<h2>Review</h2>
+<p>Review not yet — no builder-review.json in the run dir.</p>
+<h2>Validation</h2>
+<table><tr><th>Command</th><th>Exit</th><th>Duration</th><th>Ended</th></tr><tr><td><code>pytest tests/test_ota.py -q</code><br><span class='note'>ota-validation-001.json</span></td><td><span class='pass'>✓ 0</span></td><td>42.0 s</td><td>2026-12-04T01:45:52Z</td></tr></table>
+<h2>Recent events</h2>
+<p>Showing last 10 of 10 event(s).</p><table><tr><th>Time</th><th>Type</th><th>Event</th></tr><tr><td>2026-12-04T01:30:12Z</td><td>session</td><td>Builder session started (kimi-sub, kimi-code/k3-256k)</td></tr><tr><td>2026-12-04T01:30:40Z</td><td>execute</td><td>Execute #1: full plan sent (48,210 chars)</td></tr><tr><td>2026-12-04T01:33:05Z</td><td>usage</td><td>Builder turn 1 usage: 12,400 in / 1,850 out</td></tr><tr><td>2026-12-04T01:35:31Z</td><td>progress</td><td>Builder edited src/ota/upload.py (retry helper added)</td></tr><tr><td>2026-12-04T01:38:02Z</td><td>validation</td><td>Validation failed: 1 test failing (test_ota_retry_timeout)</td></tr><tr><td>2026-12-04T01:38:20Z</td><td>execute</td><td>Execute #2: correction delta sent (fix timeout assertion)</td></tr><tr><td>2026-12-04T01:41:44Z</td><td>usage</td><td>Builder turn 2 usage: 9,870 in / 1,120 out</td></tr><tr><td>2026-12-04T01:43:19Z</td><td>progress</td><td>Builder edited tests/test_ota.py (timeout window widened)</td></tr><tr><td>2026-12-04T01:45:52Z</td><td>validation</td><td>Validation passed: pytest tests/test_ota.py -q (14 passed)</td></tr><tr><td>2026-12-04T01:46:30Z</td><td>execute</td><td>Execute #3: continue implementation delta sent</td></tr></table>
+<footer>
+Page generated 2026-12-04T02:48:49.731951+00:00 from /home/hatch/workspace/prewalk-progress/sample-run.
+This page is read-only: it never writes into the run directory.
+"Possibly stuck" means no state update while still working — a long model
+call looks the same as a wedged Builder.
+</footer>
+</body>
+</html>

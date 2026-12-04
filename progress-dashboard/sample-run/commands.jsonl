@@ -1,0 +1,5 @@
+{"seq": 1, "command": "execute", "text": "Full plan: add retry with backoff to OTA upload"}
+{"seq": 2, "command": "execute", "text": "Correction delta: fix timeout assertion"}
+{"seq": 3, "command": "execute", "text": "Continue implementation delta"}
+{"seq": 4, "command": "status", "text": "Navigator status check"}
+{"seq": 5, "command": "execute", "text": "Follow-up delta: cover retry exhaustion path"}
